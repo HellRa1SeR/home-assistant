@@ -15,21 +15,10 @@ decluttering_templates:
           ha-card {
             --title-font-size: 20px !important;
           }
-  mushroom_room_title_card:
-    default:
-      - title: ''
-    card:
-      type: custom:mushroom-title-card
-      title: '[[title]]'
-      card_mod:
-        style: |
-          ha-card {
-            --title-font-size: 35px !important;
-          }          
   mushroom_title_subtitle_card:
     default:
-      title: ''
-      subtitle: ''
+      - title: ''
+      - subtitle: ''
     card:
       type: custom:mushroom-title-card
       title: '[[title]]'
@@ -46,16 +35,19 @@ decluttering_templates:
       - room_name
       - temperature_sensor
       - humidity_sensor
-      - navigation_path
+      - info_entity
     card:
       type: custom:mushroom-template-card
+      entity: '[[info_entity]]'
       primary: '[[room_name]]'
       secondary: >-
-        {{ states('[[temperature_sensor]]') | round(1) }}°C / {{
-        states('[[humidity_sensor]]') | round(1) }}%
+        {% set t = states('[[temperature_sensor]]') %}
+        {% set tu = state_attr('[[temperature_sensor]]', 'unit_of_measurement') or '°F' %}
+        {% set h = states('[[humidity_sensor]]') %}
+        {{ (t | float(0) | round(1)) ~ tu if t not in ['unknown', 'unavailable', 'none', ''] else '--' }} /
+        {{ (h | float(0) | round(0) | int) ~ '%' if h not in ['unknown', 'unavailable', 'none', ''] else '--' }}
       tap_action:
-        action: navigate
-        navigation_path: '[[navigation_path]]'
+        action: more-info
       hold_action:
         action: none
       double_tap_action:
@@ -68,7 +60,37 @@ decluttering_templates:
               border: 0px;
               padding-left: 5px;
               padding-top: 5px;
-              width: 500px;
+            }
+          mushroom-state-info$: |
+            .container {
+              --card-primary-color: var(--primary-text-color);
+              --card-secondary-color: var(--primary-text-color);
+            }
+  room_status_summary_card:
+    description: Primary room info (name + custom status text)
+    variables:
+      - room_name
+      - primary_entity
+      - status_text
+    card:
+      type: custom:mushroom-template-card
+      entity: '[[primary_entity]]'
+      primary: '[[room_name]]'
+      secondary: '[[status_text]]'
+      tap_action:
+        action: more-info
+      hold_action:
+        action: none
+      double_tap_action:
+        action: none
+      card_mod:
+        style:
+          .: |
+            ha-card {
+              --primary-text-color: black;
+              border: 0px;
+              padding-left: 5px;
+              padding-top: 5px;
             }
           mushroom-state-info$: |
             .container {
@@ -86,15 +108,15 @@ decluttering_templates:
       layout: horizontal
       icon: '[[icon]]'
       icon_color: |-
-        {% if is_state(entity, 'on') %} 
+        {% if is_state(entity, 'on') %}
           #ecce85
         {% else %}
           #5b5b5b
-        {% endif %}      
+        {% endif %}
       tap_action:
         action: toggle
       hold_action:
-        action: none
+        action: more-info
       double_tap_action:
         action: none
       primary_info: none
@@ -107,261 +129,132 @@ decluttering_templates:
               width: 120px !important;
               height: 120px !important;
               border-radius: 50% !important;
-                }   
+            }
           .: |
             ha-tile-icon {
               --mdc-icon-size: 90px !important;
-               }
+            }
             ha-card {
               border: none;
               margin-top: -8px !important;
               margin-left: -24px !important;
-               }
-  light-off-percentage-button:
+            }
+  subview_nav_bar:
+    description: Shared navigation chip bar for subviews
     default:
-      - entity: light.example
-    card:
-      type: custom:my-slider-v2
-      entity: '[[entity]]'
-      allowTapping: false
-      allowSliding: true
-      styles:
-        container:
-          - border-radius: 30px
-        card:
-          - margin-top: -8px
-          - height: 75px
-        progress:
-          - background: none
-        thumb:
-          - width: 3px
-          - height: 30%
-          - background: var(--primary-text-color)
-          - border-radius: 5px
-          - top: 35%
-          - margin-right: 12px
-        track:
-          - background: none
-  light-on-percentage-button:
-    default:
-      - entity: light.example
-    card:
-      type: custom:my-slider-v2
-      entity: '[[entity]]'
-      allowTapping: false
-      allowSliding: true
-      styles:
-        container:
-          - border-radius: 30px
-        card:
-          - margin-top: -8px
-          - height: 75px
-        progress:
-          - background: var(--gradient-progress)
-        thumb:
-          - width: 3px
-          - height: 30%
-          - background: var(--primary-text-color)
-          - border-radius: 5px
-          - top: 35%
-        track:
-          - background: var(--gradient-track)
-      card_mod:
-        style: |
-          :host {
-            --theme-primary-color: var(--md-sys-color-primary);
-            --gradient-track: color-mix(in srgb, var(--md-sys-color-primary) 70%, transparent);
-            --gradient-progress: var(--md-sys-color-primary);
-          }
-  open_window_title_card:
-    description: Title showing "Open Window(s)" if any are open
-    variables:
-      - windows_entity
-    card:
-      type: custom:mushroom-title-card
-      title: >-
-        {% set open_windows = expand(states['[[windows_entity]]'])
-            | selectattr('state', 'eq', 'on')
-            | list | count %}
-        {{ '' if open_windows == 0 else ('Open Window' if open_windows == 1 else
-        'Open Windows') }}
-      card_mod:
-        style: |
-          ha-card {
-            --title-font-size: 20px !important;
-          }
-  open_window_chip_card:
-    description: Horizontal chip list showing open windows
-    variables:
-      - windows_entity
-    card:
-      type: horizontal-stack
-      cards:
-        - type: custom:mushroom-chips-card
-          chips:
-            - type: conditional
-              conditions:
-                - condition: state
-                  entity: '[[windows_entity]]'
-                  state: 'on'
-              chip:
-                type: template
-                content: |
-                  {{ expand(states['[[windows_entity]]']) 
-                      | selectattr('state', 'eq', 'on') 
-                      | map(attribute='name') 
-                      | join(', ') }}
-                icon: mdi:window-open
-                icon_color: orange
-  open_door_window_title_card:
-    description: Shows dynamic title for open doors/windows (with plural logic)
-    variables:
-      - window_entity
-      - door_entity
-    card:
-      type: custom:mushroom-title-card
-      title: |-
-        {% set windows_open = expand(states['[[window_entity]]'])
-            | selectattr('state', 'eq', 'on') | list | count %}
-        {% set doors_open = expand(states['[[door_entity]]'])
-            | selectattr('state', 'eq', 'on') | list | count %}
-
-        {% if windows_open > 0 and doors_open > 0 %}
-          {{ 'Open Windows and Doors' if windows_open > 1 and doors_open > 1 else 
-             'Open Window and Doors' if windows_open == 1 and doors_open > 1 else 
-             'Open Windows and Door' if windows_open > 1 and doors_open == 1 else 
-             'Open Window and Door' }}
-        {% elif windows_open > 0 %}
-          {{ 'Open Windows' if windows_open > 1 else 'Open Window' }}
-        {% elif doors_open > 0 %}
-          {{ 'Open doors' if doors_open > 1 else 'Open Door' }}
-        {% else %}
-          ''
-        {% endif %}
-      card_mod:
-        style: |
-          ha-card {
-            --title-font-size: 20px !important;
-          }
-  open_door_window_chip_card:
-    description: Chips showing open doors and windows (if any)
-    variables:
-      - window_entity
-      - door_entity
+      - active_view: overview
     card:
       type: custom:mushroom-chips-card
+      alignment: start
       chips:
-        - type: conditional
-          conditions:
-            - condition: state
-              entity: '[[door_entity]]'
-              state: 'on'
-          chip:
-            type: template
-            content: |
-              {{ expand(states['[[door_entity]]'])
-                  | selectattr('state', 'eq', 'on') 
-                  | map(attribute='name') 
-                  | join(', ') }}
-            icon: |-
-              {% set open_doors = expand(states['[[door_entity]]']) 
-                  | selectattr('state', 'eq', 'on') 
-                  | list | count %}
-              {{ 'mdi:door-sliding-open' if open_doors > 0 else '' }}
-            icon_color: red
-        - type: conditional
-          conditions:
-            - condition: state
-              entity: '[[window_entity]]'
-              state: 'on'
-          chip:
-            type: template
-            content: |
-              {{ expand(states['[[window_entity]]']) 
-                  | selectattr('state', 'eq', 'on') 
-                  | map(attribute='name') 
-                  | join(', ') }}
-            icon: mdi:window-open
-            icon_color: orange
-  waterfall_temp_hum:
+        - type: template
+          content: Main
+          icon: mdi:view-dashboard
+          tap_action:
+            action: navigate
+            navigation_path: /family-foyer/overview
+          card_mod:
+            style: |
+              ha-card {
+                {% if '[[active_view]]' == 'overview' %}
+                --chip-background: var(--md-sys-color-primary);
+                --color: var(--md-sys-color-on-primary);
+                --text-color: var(--md-sys-color-on-primary);
+                {% endif %}
+                margin-top: 0.7em;
+              }
+        - type: template
+          content: Weather
+          icon: mdi:weather-partly-cloudy
+          tap_action:
+            action: navigate
+            navigation_path: /family-foyer/notifications
+          card_mod:
+            style: |
+              ha-card {
+                {% if '[[active_view]]' == 'notifications' %}
+                --chip-background: var(--md-sys-color-primary);
+                --color: var(--md-sys-color-on-primary);
+                --text-color: var(--md-sys-color-on-primary);
+                {% endif %}
+                margin-top: 0.7em;
+              }
+        - type: template
+          content: Cameras
+          icon: mdi:cctv
+          tap_action:
+            action: navigate
+            navigation_path: /family-foyer/camera
+          card_mod:
+            style: |
+              ha-card {
+                {% if '[[active_view]]' == 'camera' %}
+                --chip-background: var(--md-sys-color-primary);
+                --color: var(--md-sys-color-on-primary);
+                --text-color: var(--md-sys-color-on-primary);
+                {% endif %}
+                margin-top: 0.7em;
+              }
+        - type: template
+          content: Security
+          icon: mdi:shield-home
+          tap_action:
+            action: navigate
+            navigation_path: /family-foyer/alarmo
+          card_mod:
+            style: |
+              ha-card {
+                {% if '[[active_view]]' == 'alarmo' %}
+                --chip-background: var(--md-sys-color-primary);
+                --color: var(--md-sys-color-on-primary);
+                --text-color: var(--md-sys-color-on-primary);
+                {% endif %}
+                margin-top: 0.7em;
+              }
+  camera_subview_card:
+    description: Standardized live camera feed for Camera subview
+    variables:
+      - camera_entity
     card:
-      type: custom:waterfall-history-card
-      hours: 24
-      height: 25
-      compact: true
-      entities:
-        - entity: '[[temp_entity]]'
-          name: '[[temp_name]]'
-          thresholds:
-            - value: 16
-              color: '#CEB2F5'
-            - value: 18
-              color: '#5EBDEE'
-            - value: 21
-              color: '#9cc8b8'
-            - value: 24
-              color: '#e7b562'
-            - value: 27
-              color: '#FF564B'
-            - value: 35
-              color: '#99332d'
-        - entity: '[[hum_entity]]'
-          name: '[[hum_name]]'
-          show_labels: true
-          thresholds:
-            - value: 0
-              color: '#99332d'
-            - value: 31
-              color: '#228B22'
-            - value: 51
-              color: '#99332d'
+      type: custom:advanced-camera-card
+      cameras:
+        - camera_entity: '[[camera_entity]]'
+          live_provider: webrtc-card
+      live:
+        controls:
+          builtin: false
+      menu:
+        style: hover
+        position: bottom
+        buttons:
+          mute:
+            enabled: true
+          frigate:
+            enabled: false
+          cameras:
+            enabled: false
+          live:
+            enabled: false
+          clips:
+            enabled: false
+          snapshots:
+            enabled: false
+          download:
+            enabled: false
+          fullscreen:
+            enabled: true
+          timeline:
+            enabled: false
+          media_player:
+            enabled: false
+          microphone:
+            enabled: false
+          screenshot:
+            enabled: false
+      dimensions:
+        aspect_ratio_mode: static
+        height: '300'
 button_card_templates:
-  light_on_button:
-    tap_action:
-      action: none
-    styles:
-      grid:
-        - grid-template-columns: 64px 1fr
-        - grid-template-areas: '"i n"'
-      card:
-        - background: none
-        - height: 75px
-        - position: absolute
-        - z-index: 1
-      img_cell:
-        - width: 22px
-      icon:
-        - width: 22px
-        - color: var(--md-sys-color-on-primary)
-      name:
-        - justify-self: start
-        - font-size: 14px
-        - font-weight: 400
-        - color: var(--md-sys-color-on-primary)
-  light_off_button:
-    tap_action:
-      action: none
-    styles:
-      grid:
-        - grid-template-columns: 64px 1fr
-        - grid-template-areas: '"i n"'
-      card:
-        - background: >-
-            color-mix(in srgb, var(--md-sys-color-surface-variant) 40%,
-            transparent)
-        - height: 75px
-        - position: absolute
-        - z-index: 1
-      img_cell:
-        - width: 22px
-      icon:
-        - width: 22px
-        - color: var(--primary-text-color)
-      name:
-        - justify-self: start
-        - font-size: 14px
-        - font-weight: 400
-        - color: var(--primary-text-color)
   standard_button:
     tap_action:
       action: toggle
@@ -403,7 +296,6 @@ views:
         "nav nav nav nav"
         "title1 title2 title3 title4"
         "title1 title2 title3 title4"
-        "title11 title22 title33 title4"     
         "left3 left4 middle3 title4"
         "left5 left6 middle4 right3"
     cards:
@@ -447,16 +339,23 @@ views:
           - type: template
             entity: sensor.siddharth_s_phone_battery_level
             icon: >-
-              {% set b = states('sensor.siddharth_s_phone_battery_level') |
-              int(0) %} {% if b >= 95 %} mdi:battery {% elif b >= 80 %}
-              mdi:battery-80 {% elif b >= 60 %} mdi:battery-60 {% elif b >= 40
-              %} mdi:battery-40 {% elif b >= 20 %} mdi:battery-20 {% else %}
-              mdi:battery-alert {% endif %}
+              {% set s = states('sensor.siddharth_s_phone_battery_level') %}
+              {% set b = s | int(-1) if s not in ['unknown', 'unavailable', 'none', ''] else -1 %}
+              {% if b < 0 %} mdi:battery-unknown
+              {% elif b >= 95 %} mdi:battery
+              {% elif b >= 80 %} mdi:battery-80
+              {% elif b >= 60 %} mdi:battery-60
+              {% elif b >= 40 %} mdi:battery-40
+              {% elif b >= 20 %} mdi:battery-20
+              {% else %} mdi:battery-alert
+              {% endif %}
             icon_color: >-
-              {% set b = states('sensor.siddharth_s_phone_battery_level') |
-              int(0) %} {% if b >= 50 %} green {% elif b >= 20 %} amber {% else
-              %} red {% endif %}
-            content: '{{ states(''sensor.siddharth_s_phone_battery_level'') }}%'
+              {% set s = states('sensor.siddharth_s_phone_battery_level') %}
+              {% set b = s | int(-1) if s not in ['unknown', 'unavailable', 'none', ''] else -1 %}
+              {% if b < 0 %} grey {% elif b >= 50 %} green {% elif b >= 20 %} amber {% else %} red {% endif %}
+            content: >-
+              {% set s = states('sensor.siddharth_s_phone_battery_level') %}
+              {{ s ~ '%' if s not in ['unknown', 'unavailable', 'none', ''] else 'N/A' }}
             tap_action:
               action: more-info
             hold_action:
@@ -469,25 +368,24 @@ views:
           - type: template
             entity: sensor.richas_phone_app_battery_level
             icon: >-
-              {% set s = states('sensor.richas_phone_app_battery_level') %} {%
-              set b = (s if s not in ['unknown', 'unavailable', 'none', ''] else
-              state_attr('device_tracker.richas_phone_app', 'battery_level')) |
-              int(-1) %} {% if b < 0 %} mdi:battery-unknown {% elif b >= 95 %}
-              mdi:battery {% elif b >= 80 %} mdi:battery-80 {% elif b >= 60 %}
-              mdi:battery-60 {% elif b >= 40 %} mdi:battery-40 {% elif b >= 20
-              %} mdi:battery-20 {% else %} mdi:battery-alert {% endif %}
+              {% set s = states('sensor.richas_phone_app_battery_level') %}
+              {% set b = (s if s not in ['unknown', 'unavailable', 'none', ''] else state_attr('device_tracker.richas_phone_app', 'battery_level')) | int(-1) %}
+              {% if b < 0 %} mdi:battery-unknown
+              {% elif b >= 95 %} mdi:battery
+              {% elif b >= 80 %} mdi:battery-80
+              {% elif b >= 60 %} mdi:battery-60
+              {% elif b >= 40 %} mdi:battery-40
+              {% elif b >= 20 %} mdi:battery-20
+              {% else %} mdi:battery-alert
+              {% endif %}
             icon_color: >-
-              {% set s = states('sensor.richas_phone_app_battery_level') %} {%
-              set b = (s if s not in ['unknown', 'unavailable', 'none', ''] else
-              state_attr('device_tracker.richas_phone_app', 'battery_level')) |
-              int(-1) %} {% if b < 0 %} grey {% elif b >= 50 %} green {% elif b
-              >= 20 %} amber {% else %} red {% endif %}
+              {% set s = states('sensor.richas_phone_app_battery_level') %}
+              {% set b = (s if s not in ['unknown', 'unavailable', 'none', ''] else state_attr('device_tracker.richas_phone_app', 'battery_level')) | int(-1) %}
+              {% if b < 0 %} grey {% elif b >= 50 %} green {% elif b >= 20 %} amber {% else %} red {% endif %}
             content: >-
-              {% set s = states('sensor.richas_phone_app_battery_level') %} {%
-              set b = s if s not in ['unknown', 'unavailable', 'none', ''] else
-              state_attr('device_tracker.richas_phone_app', 'battery_level') %}
-              {{ b ~ '%' if b not in [none, 'unknown', 'unavailable', 'none',
-              ''] else 'N/A' }}
+              {% set s = states('sensor.richas_phone_app_battery_level') %}
+              {% set b = s if s not in ['unknown', 'unavailable', 'none', ''] else state_attr('device_tracker.richas_phone_app', 'battery_level') %}
+              {{ b ~ '%' if b not in [none, 'unknown', 'unavailable', 'none', ''] else 'N/A' }}
             tap_action:
               action: more-info
             hold_action:
@@ -499,8 +397,7 @@ views:
             icon: mdi:cart-outline
             content: >-
               {% set count = states('todo.google_keep_grocery_list_for_home') %}
-              {{ 'Shopping (' ~ count ~ ')' if count not in ['unknown',
-              'unavailable', 'none', ''] else 'Shopping' }}
+              {{ 'Shopping (' ~ count ~ ')' if count not in ['unknown', 'unavailable', 'none', ''] else 'Shopping' }}
             tap_action:
               action: navigate
               navigation_path: /todo?entity_id=todo.google_keep_grocery_list_for_home
@@ -508,16 +405,95 @@ views:
               action: none
             double_tap_action:
               action: none
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: binary_sensor.boiler_leak_sensor_moisture
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.guest_bathroom_leak_sensor_moisture
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.kitchen_sink_leak_sensor_moisture
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.master_bathroom_leak_sensor_moisture
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.upstairs_bathroom_leak_sensor_moisture
+                    state: 'on'
+            chip:
+              type: template
+              icon: mdi:water-alert
+              icon_color: white
+              content: >-
+                {% set ns = namespace(leaks=[]) %}
+                {% for name, ent in [
+                  ('Boiler', 'binary_sensor.boiler_leak_sensor_moisture'),
+                  ('Guest Bath', 'binary_sensor.guest_bathroom_leak_sensor_moisture'),
+                  ('Kitchen Sink', 'binary_sensor.kitchen_sink_leak_sensor_moisture'),
+                  ('Master Bath', 'binary_sensor.master_bathroom_leak_sensor_moisture'),
+                  ('Upstairs Bath', 'binary_sensor.upstairs_bathroom_leak_sensor_moisture')
+                ] %}
+                  {% if is_state(ent, 'on') %}{% set ns.leaks = ns.leaks + [name] %}{% endif %}
+                {% endfor %}
+                LEAK: {{ ns.leaks | join(', ') }}
+              tap_action:
+                action: navigate
+                navigation_path: /family-foyer/notifications
+              card_mod:
+                style: |
+                  ha-card {
+                    --chip-background: #d14f3a;
+                    --text-color: #ffffff;
+                    --color: #ffffff;
+                  }
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: binary_sensor.front_door_opening
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.back_door_opening
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.garage_door_opening
+                    state: 'on'
+                  - condition: state
+                    entity: binary_sensor.basement_door_opening
+                    state: 'on'
+            chip:
+              type: template
+              icon: mdi:door-open
+              icon_color: red
+              content: >-
+                {% set ns = namespace(doors=[]) %}
+                {% for name, ent in [
+                  ('Front', 'binary_sensor.front_door_opening'),
+                  ('Back', 'binary_sensor.back_door_opening'),
+                  ('Garage', 'binary_sensor.garage_door_opening'),
+                  ('Basement', 'binary_sensor.basement_door_opening')
+                ] %}
+                  {% if is_state(ent, 'on') %}{% set ns.doors = ns.doors + [name] %}{% endif %}
+                {% endfor %}
+                Open: {{ ns.doors | join(', ') }}
+              tap_action:
+                action: navigate
+                navigation_path: /family-foyer/notifications
         view_layout:
           grid-area: nav
       - type: vertical-stack
         cards:
           - type: custom:mushroom-title-card
             title: |
-              Today is {{ now().strftime('%a %b %-d - %-I:%M %p') }}
+              {{ now().strftime('%A, %b %-d') }}
             alignment: start
             subtitle: |
-              Today is {{ now().strftime('%a %b %-d - %-I:%M %p') }}
+              {{ now().strftime('%-I:%M %p') }}
           - type: custom:clock-weather-card-hui-icons
             entity: weather.klou
             sun_entity: sun.sun
@@ -553,103 +529,8 @@ views:
             active-background: var(--md-sys-color-tertiary)
             active-text-color: var(--md-sys-color-on-tertiary)
             tabs:
-              - title: Basement
-                icon: mdi:hvac
-                card:
-                  type: markdown
-                  content: '## New Tab Content'
-              - title: Upstairs
-                icon: mdi:hvac
-                card:
-                  type: custom:vertical-stack-in-card
-                  cards:
-                    - type: custom:mushroom-template-card
-                      entity: switch.right_walkway_water_tap
-                      primary: >
-                        {{ states('sensor.right_walkway_water_tap_flow') |
-                        round(1) }} m³/h
-                      secondary: >
-                        {% if is_state('switch.right_walkway_water_tap', 'on')
-                        %}
-                          Running for {{
-                            ((as_timestamp(now()) - as_timestamp(states.switch.right_walkway_water_tap.last_changed)) / 60) | int
-                          }} minutes
-                        {% else %}
-                          Water Flow Rate
-                        {% endif %}
-                      icon: mdi:water
-                      tap_action:
-                        action: toggle
-                      color: >
-                        {% set flow =
-                        states('sensor.right_walkway_water_tap_flow') | float %}
-
-                        {% if flow < 0.1 %} #A9A9A9
-
-                        {% elif flow < 0.3 %} #ffd34f
-
-                        {% elif flow < 0.6 %} #9fe7e8
-
-                        {% else %} #36a9e2
-
-                        {% endif %}
-                      features_position: bottom
-                    - type: custom:config-template-card
-                      entities: sensor.right_walkway_water_tap_flow
-                      variables:
-                        - states['sensor.right_walkway_water_tap_flow'].state
-                      card:
-                        type: custom:mini-graph-card
-                        entities:
-                          - entity: sensor.right_walkway_water_tap_flow
-                            name: Water Flow
-                            color: |-
-                              ${vars[0] < 0.1 ? '#a9a9a9' :     
-                                (vars[0] < 0.3 ? '#ffd34f' :
-                                (vars[0] < 0.6 ? '#9fe7e8' : '#36a9e2'))}
-                        hours_to_show: 12
-                        line_width: 3
-                        font_size: 50
-                        animate: true
-                        show:
-                          name: false
-                          icon: false
-                          state: false
-                          legend: false
-                          fill: fade
-                    - type: custom:mushroom-template-card
-                      entity: sensor.current_water_restriction
-                      primary: |
-                        {{ states('sensor.current_water_restriction') }} 
-                      tap_action:
-                        action: more-info
-                      icon: |
-                        {% if is_state('input_boolean.water_level_1', 'on') %}
-                          mdi:numeric-1-box-outline
-                        {% elif is_state('input_boolean.water_level_2', 'on') %}
-                          mdi:numeric-2-box-outline
-                        {% elif is_state('input_boolean.water_level_3', 'on') %}
-                          mdi:numeric-3-box-outline
-                        {% elif is_state('input_boolean.water_level_4', 'on') %}
-                          mdi:numeric-4-box-outline
-                        {% else %}
-                          mdi:water
-                        {% endif %}
-                      color: |
-                        {% if is_state('input_boolean.water_level_1', 'on') %}
-                          #DFFF00
-                        {% elif is_state('input_boolean.water_level_2', 'on') %}
-                          #FFFF00
-                        {% elif is_state('input_boolean.water_level_3', 'on') %}
-                          #FFA500
-                        {% elif is_state('input_boolean.water_level_4', 'on') %}
-                          #FF0000
-                        {% else %}
-                          #89CFF0
-                        {% endif %}
-                      features_position: bottom
-              - title: Downstairs
-                icon: mdi:hvac
+              - title: Climate
+                icon: mdi:thermostat
                 card:
                   type: vertical-stack
                   cards:
@@ -677,15 +558,66 @@ views:
                                 - heat
                                 - fan_only
                                 - 'off'
+              - title: Temps
+                icon: mdi:home-thermometer
+                card:
+                  type: custom:vertical-stack-in-card
+                  cards:
+                    - type: custom:mushroom-template-card
+                      entity: sensor.living_room_sensor_temperature
+                      primary: Living Room
+                      secondary: >-
+                        {{ states('sensor.living_room_sensor_temperature') }} {{ state_attr('sensor.living_room_sensor_temperature', 'unit_of_measurement') or '°F' }} ·
+                        {{ states('sensor.living_room_sensor_humidity') }}%
+                      icon: mdi:sofa
+                      icon_color: teal
+                      tap_action:
+                        action: more-info
+                    - type: custom:mushroom-template-card
+                      entity: sensor.bedroom_temperature_sensor_temperature
+                      primary: Master Bedroom
+                      secondary: >-
+                        {{ states('sensor.bedroom_temperature_sensor_temperature') }} {{ state_attr('sensor.bedroom_temperature_sensor_temperature', 'unit_of_measurement') or '°F' }} ·
+                        {{ states('sensor.bedroom_temperature_sensor_humidity') }}%
+                      icon: mdi:bed-king
+                      icon_color: indigo
+                      tap_action:
+                        action: more-info
+                    - type: custom:mushroom-template-card
+                      entity: sensor.basement_temperature_sensor_temperature
+                      primary: Basement
+                      secondary: >-
+                        {{ states('sensor.basement_temperature_sensor_temperature') }} {{ state_attr('sensor.basement_temperature_sensor_temperature', 'unit_of_measurement') or '°F' }} ·
+                        {{ states('sensor.basement_temperature_sensor_humidity') }}%
+                      icon: mdi:home-floor-b
+                      icon_color: blue
+                      tap_action:
+                        action: more-info
+              - title: Vacuums
+                icon: mdi:robot-vacuum
+                card:
+                  type: custom:vertical-stack-in-card
+                  cards:
+                    - type: custom:mushroom-vacuum-card
+                      entity: vacuum.main_l10s_ultra
+                      name: Main Vacuum
+                      icon_animation: true
+                      commands:
+                        - start_pause
+                        - return_home
+                    - type: custom:mushroom-vacuum-card
+                      entity: vacuum.loft_l10s_ultra
+                      name: Loft Vacuum
+                      icon_animation: true
+                      commands:
+                        - start_pause
+                        - return_home
         view_layout:
           grid-area: title2
       - type: vertical-stack
         cards:
           - type: custom:mushroom-title-card
             title: Calendar
-            title_tap_action:
-              action: navigate
-              navigation_path: /family-foyer/calendar
           - entities:
               - entity: calendar.sid_and_smruti_s_calendar
                 accent_color: '#ff6a6a'
@@ -727,8 +659,7 @@ views:
                 color: var(--primary-text-color)
               entity: weather.klou
             tap_action:
-              action: navigate
-              navigation_path: /family-foyer/calendar
+              action: none
             type: custom:calendar-card-pro
         view_layout:
           grid-area: title4
@@ -772,6 +703,32 @@ views:
                   - type: conditional
                     conditions:
                       - entity: alarm_control_panel.alarmo
+                        state: armed_home
+                    chip:
+                      type: template
+                      entity: alarm_control_panel.alarmo
+                      content: Armed home
+                      tap_action:
+                        action: navigate
+                        navigation_path: /family-foyer/alarmo
+                      icon: mdi:shield-home
+                      icon_color: '#69ac5a'
+                  - type: conditional
+                    conditions:
+                      - entity: alarm_control_panel.alarmo
+                        state: armed_night
+                    chip:
+                      type: template
+                      entity: alarm_control_panel.alarmo
+                      content: Armed night
+                      tap_action:
+                        action: navigate
+                        navigation_path: /family-foyer/alarmo
+                      icon: mdi:shield-moon
+                      icon_color: '#69ac5a'
+                  - type: conditional
+                    conditions:
+                      - entity: alarm_control_panel.alarmo
                         state: arming
                     chip:
                       type: template
@@ -806,9 +763,8 @@ views:
                         action: navigate
                         navigation_path: /family-foyer/alarmo
                       icon: mdi:shield-off
-                      icon_color: '#disarmed'
+                      icon_color: grey
                   - type: template
-                    entity: sensor.active_notification_count
                     icon: mdi:bell
                     tap_action:
                       action: navigate
@@ -819,15 +775,33 @@ views:
                       style: >
                         ha-card {
                           position: relative;
-                        } {% set notifications =
-                        states('sensor.active_notification_count') | int %} {%
-                        if notifications > 0 %} ha-card:after {
-                          content: "{{ notifications }}";
+                        }
+                        {% set alerts = [
+                          'binary_sensor.front_door_opening',
+                          'binary_sensor.back_door_opening',
+                          'binary_sensor.garage_door_opening',
+                          'binary_sensor.basement_door_opening',
+                          'binary_sensor.basement_window_opening',
+                          'binary_sensor.flex_room_window_opening',
+                          'binary_sensor.guest_bedroom_window_1_opening',
+                          'binary_sensor.guest_bedroom_window_2_opening',
+                          'binary_sensor.living_room_window_1_opening',
+                          'binary_sensor.living_room_window_2_opening',
+                          'binary_sensor.living_room_window_3_opening',
+                          'binary_sensor.boiler_leak_sensor_moisture',
+                          'binary_sensor.guest_bathroom_leak_sensor_moisture',
+                          'binary_sensor.kitchen_sink_leak_sensor_moisture',
+                          'binary_sensor.master_bathroom_leak_sensor_moisture',
+                          'binary_sensor.upstairs_bathroom_leak_sensor_moisture'
+                        ] | select('is_state', 'on') | list | count %}
+                        {% if alerts > 0 %}
+                        ha-card:after {
+                          content: "{{ alerts }}";
                           position: absolute;
                           top: -3px;
                           right: -3px;
                           background-color: var(--md-sys-color-primary);
-                          color: var(--md-sys-color-surface-variant);
+                          color: var(--md-sys-color-on-primary);
                           border-radius: 50%;
                           width: 16px;
                           height: 16px;
@@ -836,12 +810,13 @@ views:
                           text-align: center;
                           display: inline-block;
                           font-weight: bold;
-                        } {% endif %}
+                        }
+                        {% endif %}
                 alignment: end
                 card_mod:
                   style: |
                     ha-card {
-                      margin-top: 1.3em
+                      margin-top: 1.3em;
                     }
           - type: custom:mushroom-alarm-control-panel-card
             entity: alarm_control_panel.alarmo
@@ -866,27 +841,27 @@ views:
                   - type: custom:decluttering-card
                     template: room_summary_card
                     variables:
-                      - room_name: Garage
-                      - temperature_sensor: sensor.garage_temperature
-                      - humidity_sensor: sensor.garage_humidity
-                      - navigation_path: /family-foyer/garage
+                      - room_name: Living
+                      - temperature_sensor: sensor.living_room_sensor_temperature
+                      - humidity_sensor: sensor.living_room_sensor_humidity
+                      - info_entity: sensor.living_room_sensor_temperature
                   - type: custom:decluttering-card
                     template: big_icon_toggle_card
                     variables:
-                      - entity: switch.light_switch_grg
-                      - icon: mdi:garage-variant
+                      - entity: light.living_room_lights
+                      - icon: mdi:sofa
               - type: custom:mushroom-chips-card
                 chips:
                   - type: template
-                    entity: switch.light_switch_grg
+                    entity: light.living_room_lights
                     tap_action:
                       action: toggle
                     icon: mdi:light-recessed
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('switch.light_switch_grg', 'on') %} #D3C890 {% else %} #353535 {% endif %};
-                          --color: {% if is_state('switch.light_switch_grg', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('light.living_room_lights', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('light.living_room_lights', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -895,21 +870,15 @@ views:
                           border-radius: 22px !important;
                         }
                   - type: template
-                    entity: binary_sensor.doors_grg
+                    entity: switch.christmas_lights
                     tap_action:
-                      action: navigate
-                      navigation_path: /family-foyer/garage
-                    icon: |
-                      {% if is_state(entity, 'on') %}
-                        mdi:door-open
-                      {% else %}
-                        mdi:door-closed
-                      {% endif %}
+                      action: toggle
+                    icon: mdi:string-lights
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('binary_sensor.doors_grg', 'on') %} #bc000a {% else %} #353535 {% endif %};
-                          --color: {% if is_state('binary_sensor.doors_grg', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('switch.christmas_lights', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('switch.christmas_lights', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -917,21 +886,27 @@ views:
                           box-shadow: none !important;
                           border-radius: 22px !important;
                         }
-                        ha-card:after {
-                          content: "{{ '' if (expand(states.binary_sensor.doors_grg) | selectattr('state', 'eq', 'on') | list | count) == 0 else expand(states.binary_sensor.doors_grg) | selectattr('state', 'eq', 'on') | list | count }}";
-                          position: absolute;
-                          top: -10%;
-                          right: -10%;
-                          display:  {% if is_state('binary_sensor.doors_grg', 'on') %} flex {% else %} none {% endif %};
+                  - type: template
+                    entity: binary_sensor.back_door_opening
+                    tap_action:
+                      action: more-info
+                    icon: |
+                      {% if is_state(entity, 'on') %}
+                        mdi:door-sliding-open
+                      {% else %}
+                        mdi:door-sliding
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          --chip-background: {% if is_state('binary_sensor.back_door_opening', 'on') %} #bc000a {% else %} #353535 {% endif %};
+                          --color: {% if is_state('binary_sensor.back_door_opening', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
                           justify-content: center;
-                          align-items: center;
-                          width: 14px;
-                          height: 14px;
-                          font-size: 9px;
-                          font-weight: 700;
-                          border-radius: 50%;
-                          background: {% if is_state('binary_sensor.doors_grg', 'on') %} #ffffff {% else %} var(--primary-text-color) {% endif %};
-                          color: #b02e25;
+                          height: 35px !important;
+                          width: 35px !important;
+                          border: 0 !important;
+                          box-shadow: none !important;
+                          border-radius: 22px !important;
                         }
                 card_mod:
                   style: |
@@ -941,18 +916,15 @@ views:
                       --chip-spacing: 8px;
                       margin: 12px;
                     }
-                    .: |
-                    .container {
-                      align: end;
-                    }
             card_mod:
               style: |
                 ha-card {
                   background:
-                  {% set temp = states('sensor.garage_temperature') | float %}
+                  {% set raw = states('sensor.living_room_sensor_temperature') | float(21) %}
+                  {% set temp = ((raw - 32) * 5 / 9) if (state_attr('sensor.living_room_sensor_temperature', 'unit_of_measurement') == '°F' or raw > 45) else raw %}
                     {% if temp < 13 %}
                       rgba(172, 156, 175, 0.8)
-                    {% elif temp < 16 %}          
+                    {% elif temp < 16 %}
                       rgba(215, 196, 219, 0.8)
                     {% elif temp < 19 %}
                       rgba(163, 217, 245, 0.8)
@@ -964,7 +936,7 @@ views:
                       rgba(247, 190, 129, 0.8)
                     {% else %}
                       rgba(224, 102, 102, 0.8)
-                    {% endif %};        
+                    {% endif %};
                   max-width: 100%;
                   min-width: 50%;
                   height: 186px;
@@ -977,38 +949,32 @@ views:
                   - type: custom:decluttering-card
                     template: room_summary_card
                     variables:
-                      - room_name: Living
-                      - temperature_sensor: sensor.living_room_temperature
-                      - humidity_sensor: sensor.living_area_humidity
-                      - navigation_path: /family-foyer/living-area
+                      - room_name: Master
+                      - temperature_sensor: sensor.bedroom_temperature_sensor_temperature
+                      - humidity_sensor: sensor.bedroom_temperature_sensor_humidity
+                      - info_entity: sensor.bedroom_temperature_sensor_temperature
                   - type: custom:decluttering-card
                     template: big_icon_toggle_card
                     variables:
-                      - entity: light.lights_sofa
-                      - icon: mdi:sofa
+                      - entity: light.master_ceiling_fan
+                      - icon: mdi:bed-king
               - type: custom:mushroom-chips-card
                 chips:
                   - type: template
-                    entity: climate.living_room
+                    entity: fan.master_ceiling_fan
                     tap_action:
                       action: toggle
                     icon: |
-                      {% if is_state(entity, 'heat_cool') %}
-                        mdi:heat-pump
+                      {% if is_state(entity, 'on') %}
+                        mdi:fan
                       {% else %}
-                        mdi:heat-pump-outline
+                        mdi:fan-off
                       {% endif %}
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: 
-                            {% if is_state('climate.living_room', 'heat_cool') and is_state('climate.heat_pump', 'cool') %} #b5e0f7 
-                            {% elif is_state('climate.living_room', 'heat_cool') and is_state('climate.heat_pump', 'heat') %} #fa6f66
-                            {% elif is_state('climate.living_room', 'heat_cool') and is_state('climate.heat_pump', 'fan_only') %} #DEDEDE
-                            {% elif is_state('climate.living_room', 'heat_cool') and is_state('climate.heat_pump', 'off') %} #FFEA00
-                            {% else %} #353535 
-                            {% endif %};
-                          --color: {% if is_state('climate.living_room', 'heat_cool') %} var(--primary-text-color){% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('fan.master_ceiling_fan', 'on') %} #b5e0f7 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('fan.master_ceiling_fan', 'on') %} var(--primary-text-color) {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -1017,60 +983,21 @@ views:
                           border-radius: 22px !important;
                         }
                   - type: template
-                    entity: light.lights_sofa
+                    entity: switch.master_bedroom_dresser_light_switch
                     tap_action:
                       action: toggle
-                    icon: mdi:light-recessed
+                    icon: mdi:lamp
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('light.lights_sofa', 'on') %} #D3C890 {% else %} #353535 {% endif %};
-                          --color: {% if is_state('light.lights_sofa', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('switch.master_bedroom_dresser_light_switch', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('switch.master_bedroom_dresser_light_switch', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
                           border: 0 !important;
                           box-shadow: none !important;
                           border-radius: 22px !important;
-                        }
-                  - type: template
-                    entity: binary_sensor.doors_la
-                    tap_action:
-                      action: navigate
-                      navigation_path: /family-foyer/living-area
-                    icon: |
-                      {% if is_state(entity, 'on') %}
-                        mdi:door-sliding-open
-                      {% else %}
-                        mdi:door-sliding
-                      {% endif %}          
-                    card_mod:
-                      style: |
-                        ha-card {
-                          --chip-background: {% if is_state('binary_sensor.doors_la', 'on') %} #bc000a {% else %} #353535 {% endif %};
-                          --color: {% if is_state('binary_sensor.doors_la', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
-                          justify-content: center;
-                          height: 35px !important;
-                          width: 35px !important;
-                          border: 0 !important;
-                          box-shadow: none !important;
-                          border-radius: 22px !important;
-                        }
-                        ha-card:after {
-                          content: "{{ '' if (expand(states.binary_sensor.doors_la) | selectattr('state', 'eq', 'on') | list | count) == 0 else expand(states.binary_sensor.doors_la) | selectattr('state', 'eq', 'on') | list | count }}";
-                          position: absolute;
-                          top: -10%;
-                          right: -10%;
-                          display:  {% if is_state('binary_sensor.doors_la', 'on') %} flex {% else %} none {% endif %};
-                          justify-content: center;
-                          align-items: center;
-                          width: 14px;
-                          height: 14px;
-                          font-size: 9px;
-                          font-weight: 700;
-                          border-radius: 50%;
-                          background: {% if is_state('binary_sensor.doors_la', 'on') %} #ffffff {% else %} var(--primary-text-color) {% endif %};
-                          color: #b02e25;
                         }
                 card_mod:
                   style: |
@@ -1080,18 +1007,15 @@ views:
                       --chip-spacing: 8px;
                       margin: 12px;
                     }
-                    .: |
-                    .container {
-                      align: end;
-                    }
             card_mod:
               style: |
                 ha-card {
                   background:
-                  {% set temp = states('sensor.living_room_temperature') | float %}
+                  {% set raw = states('sensor.bedroom_temperature_sensor_temperature') | float(21) %}
+                  {% set temp = ((raw - 32) * 5 / 9) if (state_attr('sensor.bedroom_temperature_sensor_temperature', 'unit_of_measurement') == '°F' or raw > 45) else raw %}
                     {% if temp < 13 %}
                       rgba(172, 156, 175, 0.8)
-                    {% elif temp < 16 %}          
+                    {% elif temp < 16 %}
                       rgba(215, 196, 219, 0.8)
                     {% elif temp < 19 %}
                       rgba(163, 217, 245, 0.8)
@@ -1103,7 +1027,7 @@ views:
                       rgba(247, 190, 129, 0.8)
                     {% else %}
                       rgba(224, 102, 102, 0.8)
-                    {% endif %};        
+                    {% endif %};
                   max-width: 100%;
                   min-width: 50%;
                   height: 186px;
@@ -1118,57 +1042,51 @@ views:
               - type: vertical-stack
                 cards:
                   - type: custom:decluttering-card
-                    template: room_summary_card
+                    template: room_status_summary_card
                     variables:
-                      - room_name: Master
-                      - temperature_sensor: sensor.master_bedroom_temperature
-                      - humidity_sensor: sensor.master_bedroom_humidity
-                      - navigation_path: /family-foyer/master
+                      - room_name: Aarav's
+                      - primary_entity: light.ceiling_fan
+                      - status_text: >-
+                          Fan {{ states('fan.ceiling_fan') | title }}
                   - type: custom:decluttering-card
                     template: big_icon_toggle_card
                     variables:
-                      - entity: light.lights_mbr
-                      - icon: mdi:bed-king
+                      - entity: light.ceiling_fan
+                      - icon: mdi:baby-carriage
               - type: custom:mushroom-chips-card
                 chips:
                   - type: template
-                    entity: climate.master_bedroom
+                    entity: fan.ceiling_fan
                     tap_action:
                       action: toggle
                     icon: |
-                      {% if is_state(entity, 'heat_cool') %}
-                        mdi:heat-pump
+                      {% if is_state(entity, 'on') %}
+                        mdi:fan
                       {% else %}
-                        mdi:heat-pump-outline
+                        mdi:fan-off
                       {% endif %}
                     card_mod:
                       style: |
                         ha-card {
-                        --chip-background: 
-                          {% if is_state('climate.master_bedroom', 'heat_cool') and is_state('climate.heat_pump', 'cool') %} #b5e0f7 
-                          {% elif is_state('climate.master_bedroom', 'heat_cool') and is_state('climate.heat_pump', 'heat') %} #fa6f66
-                          {% elif is_state('climate.master_bedroom', 'heat_cool') and is_state('climate.heat_pump', 'fan_only') %} #DEDEDE
-                          {% elif is_state('climate.master_bedroom', 'heat_cool') and is_state('climate.heat_pump', 'off') %} #FFEA00
-                          {% else %} #353535 
-                          {% endif %};
-                          --color: {% if is_state('climate.master_bedroom', 'heat_cool') %} var(--primary-text-color){% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('fan.ceiling_fan', 'on') %} #b5e0f7 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('fan.ceiling_fan', 'on') %} var(--primary-text-color) {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
                           border: 0 !important;
                           box-shadow: none !important;
                           border-radius: 22px !important;
-                        }        
+                        }
                   - type: template
-                    entity: light.lights_mbr
+                    entity: light.ceiling_fan
                     tap_action:
                       action: toggle
                     icon: mdi:light-recessed
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('light.lights_mbr', 'on') %} #D3C890 {% else %} #353535 {% endif %};
-                          --color: {% if is_state('light.lights_mbr', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('light.ceiling_fan', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('light.ceiling_fan', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -1176,45 +1094,6 @@ views:
                           box-shadow: none !important;
                           border-radius: 22px !important;
                         }
-                  - type: template
-                    entity: binary_sensor.sliding_door_sensor_mbr_contact
-                    tap_action:
-                      action: navigate
-                      navigation_path: /family-foyer/master
-                    icon: |
-                      {% if is_state(entity, 'on') %}
-                        mdi:door-sliding-open
-                      {% else %}
-                        mdi:door-sliding
-                      {% endif %}
-                    card_mod:
-                      style: |
-                        ha-card {
-                          --chip-background: {% if is_state('binary_sensor.sliding_door_sensor_mbr_contact', 'on') %} #bc000a {% else %} #353535 {% endif %};
-                          --color: {% if is_state('binary_sensor.sliding_door_sensor_mbr_contact', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
-                          justify-content: center;
-                          height: 35px !important;
-                          width: 35px !important;
-                          border: 0 !important;
-                          box-shadow: none !important;
-                          border-radius: 22px !important;
-                        }
-                        ha-card:after {
-                          content: "{{ '' if (expand(states.binary_sensor.sliding_door_sensor_mbr_contact) | selectattr('state', 'eq', 'on') | list | count) == 0 else expand(states.binary_sensor.sliding_door_sensor_mbr_contact) | selectattr('state', 'eq', 'on') | list | count }}";
-                          position: absolute;
-                          top: -10%;
-                          right: -10%;
-                          display:  {% if is_state('binary_sensor.sliding_door_sensor_mbr_contact', 'on') %} flex {% else %} none {% endif %};
-                          justify-content: center;
-                          align-items: center;
-                          width: 14px;
-                          height: 14px;
-                          font-size: 9px;
-                          font-weight: 700;
-                          border-radius: 50%;
-                          background: {% if is_state('binary_sensor.sliding_door_sensor_mbr_contact', 'on') %} #ffffff {% else %} var(--primary-text-color) {% endif %};
-                          color: #b02e25;
-                        }                   
                 card_mod:
                   style: |
                     .chip-container {
@@ -1223,30 +1102,10 @@ views:
                       --chip-spacing: 8px;
                       margin: 12px;
                     }
-                    .: |
-                    .container {
-                      align: end;
-                    }
             card_mod:
               style: |
                 ha-card {
-                  background:
-                  {% set temp = states('sensor.master_bedroom_temperature') | float %}
-                    {% if temp < 13 %}
-                      rgba(172, 156, 175, 0.8)
-                    {% elif temp < 16 %}          
-                      rgba(215, 196, 219, 0.8)
-                    {% elif temp < 19 %}
-                      rgba(163, 217, 245, 0.8)
-                    {% elif temp < 22 %}
-                      rgba(205, 227, 219, 0.8)
-                    {% elif temp < 24 %}
-                      rgba(255, 229, 153, 0.8)
-                    {% elif temp < 27 %}
-                      rgba(247, 190, 129, 0.8)
-                    {% else %}
-                      rgba(224, 102, 102, 0.8)
-                    {% endif %};        
+                  background: rgba(205, 227, 219, 0.8);
                   max-width: 100%;
                   min-width: 50%;
                   height: 186px;
@@ -1259,78 +1118,32 @@ views:
                   - type: custom:decluttering-card
                     template: room_summary_card
                     variables:
-                      - room_name: Baby
-                      - temperature_sensor: sensor.baby_room_temperature
-                      - humidity_sensor: sensor.baby_room_humidity
-                      - navigation_path: /family-foyer/baby
+                      - room_name: Basement
+                      - temperature_sensor: sensor.basement_temperature_sensor_temperature
+                      - humidity_sensor: sensor.basement_temperature_sensor_humidity
+                      - info_entity: sensor.basement_temperature_sensor_temperature
                   - type: custom:decluttering-card
                     template: big_icon_toggle_card
                     variables:
-                      - entity: light.lights_br
-                      - icon: mdi:baby-carriage
+                      - entity: switch.loft_outlet
+                      - icon: mdi:home-floor-b
               - type: custom:mushroom-chips-card
                 chips:
                   - type: template
-                    entity: climate.baby_room
+                    entity: binary_sensor.basement_door_opening
                     tap_action:
-                      action: toggle
-                    icon: |
-                      {% if is_state(entity, 'heat_cool') %}
-                        mdi:heat-pump
-                      {% else %}
-                        mdi:heat-pump-outline
-                      {% endif %}
-                    card_mod:
-                      style: |
-                        ha-card {
-                          --chip-background: 
-                            {% if is_state('climate.baby_room', 'heat_cool') and is_state('climate.heat_pump', 'cool') %} #b5e0f7 
-                            {% elif is_state('climate.baby_room', 'heat_cool') and is_state('climate.heat_pump', 'heat') %} #fa6f66
-                            {% elif is_state('climate.baby_room', 'heat_cool') and is_state('climate.heat_pump', 'fan_only') %} #DEDEDE
-                            {% elif is_state('climate.baby_room', 'heat_cool') and is_state('climate.heat_pump', 'off') %} #FFEA00
-                            {% else %} #353535 
-                            {% endif %};
-                          --color: {% if is_state('climate.baby_room', 'heat_cool') %} var(--primary-text-color){% else %} #dbdbdb {% endif %};
-                          justify-content: center;
-                          height: 35px !important;
-                          width: 35px !important;
-                          border: 0 !important;
-                          box-shadow: none !important;
-                          border-radius: 22px !important;
-                        }    
-                  - type: template
-                    entity: light.lights_br
-                    tap_action:
-                      action: toggle
-                    icon: mdi:light-recessed
-                    card_mod:
-                      style: |
-                        ha-card {
-                          --chip-background: {% if is_state('light.lights_br', 'on') %} #D3C890 {% else %} #353535 {% endif %};
-                          --color: {% if is_state('light.lights_br', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
-                          justify-content: center;
-                          height: 35px !important;
-                          width: 35px !important;
-                          border: 0 !important;
-                          box-shadow: none !important;
-                          border-radius: 22px !important;
-                        }
-                  - type: template
-                    entity: binary_sensor.door_sensor_br_contact
-                    tap_action:
-                      action: navigate
-                      navigation_path: /family-foyer/baby
+                      action: more-info
                     icon: |
                       {% if is_state(entity, 'on') %}
                         mdi:door-open
                       {% else %}
-                        mdi:door
+                        mdi:door-closed
                       {% endif %}
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('binary_sensor.doors_br', 'on') %} #bc000a {% else %} #353535 {% endif %};
-                          --color: {% if is_state('binary_sensor.doors_br', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('binary_sensor.basement_door_opening', 'on') %} #bc000a {% else %} #353535 {% endif %};
+                          --color: {% if is_state('binary_sensor.basement_door_opening', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -1338,21 +1151,49 @@ views:
                           box-shadow: none !important;
                           border-radius: 22px !important;
                         }
-                        ha-card:after {
-                          content: "{{ '' if (expand(states.binary_sensor.doors_br) | selectattr('state', 'eq', 'on') | list | count) == 0 else expand(states.binary_sensor.doors_br) | selectattr('state', 'eq', 'on') | list | count }}";
-                          position: absolute;
-                          top: -10%;
-                          right: -10%;
-                          display:  {% if is_state('binary_sensor.doors_br', 'on') %} flex {% else %} none {% endif %};
+                  - type: template
+                    entity: binary_sensor.basement_window_opening
+                    tap_action:
+                      action: more-info
+                    icon: |
+                      {% if is_state(entity, 'on') %}
+                        mdi:window-open
+                      {% else %}
+                        mdi:window-closed
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          --chip-background: {% if is_state('binary_sensor.basement_window_opening', 'on') %} #efa340 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('binary_sensor.basement_window_opening', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
                           justify-content: center;
-                          align-items: center;
-                          width: 14px;
-                          height: 14px;
-                          font-size: 9px;
-                          font-weight: 700;
-                          border-radius: 50%;
-                          background: {% if is_state('binary_sensor.doors_br', 'on') %} #ffffff {% else %} var(--primary-text-color) {% endif %};
-                          color: #b02e25;
+                          height: 35px !important;
+                          width: 35px !important;
+                          border: 0 !important;
+                          box-shadow: none !important;
+                          border-radius: 22px !important;
+                        }
+                  - type: template
+                    entity: binary_sensor.boiler_leak_sensor_moisture
+                    tap_action:
+                      action: more-info
+                    icon: |
+                      {% if is_state(entity, 'on') %}
+                        mdi:water-alert
+                      {% else %}
+                        mdi:water-check
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          --chip-background: {% if is_state('binary_sensor.boiler_leak_sensor_moisture', 'on') %} #bc000a {% else %} #353535 {% endif %};
+                          --color: {% if is_state('binary_sensor.boiler_leak_sensor_moisture', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
+                          justify-content: center;
+                          height: 35px !important;
+                          width: 35px !important;
+                          border: 0 !important;
+                          box-shadow: none !important;
+                          border-radius: 22px !important;
                         }
                 card_mod:
                   style: |
@@ -1362,18 +1203,15 @@ views:
                       --chip-spacing: 8px;
                       margin: 12px;
                     }
-                    .: |
-                    .container {
-                      align: end;
-                    }
             card_mod:
               style: |
                 ha-card {
                   background:
-                  {% set temp = states('sensor.baby_room_temperature') | float %}
+                  {% set raw = states('sensor.basement_temperature_sensor_temperature') | float(21) %}
+                  {% set temp = ((raw - 32) * 5 / 9) if (state_attr('sensor.basement_temperature_sensor_temperature', 'unit_of_measurement') == '°F' or raw > 45) else raw %}
                     {% if temp < 13 %}
                       rgba(172, 156, 175, 0.8)
-                    {% elif temp < 16 %}          
+                    {% elif temp < 16 %}
                       rgba(215, 196, 219, 0.8)
                     {% elif temp < 19 %}
                       rgba(163, 217, 245, 0.8)
@@ -1385,7 +1223,7 @@ views:
                       rgba(247, 190, 129, 0.8)
                     {% else %}
                       rgba(224, 102, 102, 0.8)
-                    {% endif %};        
+                    {% endif %};
                   max-width: 100%;
                   min-width: 50%;
                   height: 186px;
@@ -1400,57 +1238,29 @@ views:
               - type: vertical-stack
                 cards:
                   - type: custom:decluttering-card
-                    template: room_summary_card
+                    template: room_status_summary_card
                     variables:
-                      - room_name: Single
-                      - temperature_sensor: sensor.single_guest_room_temperature
-                      - humidity_sensor: sensor.single_guest_room_humidity
-                      - navigation_path: /family-foyer/single-guest
+                      - room_name: Flex & Guest
+                      - primary_entity: switch.flex_corner_floor_lamp
+                      - status_text: >-
+                          Lamp {{ states('switch.flex_corner_floor_lamp') | title }}
                   - type: custom:decluttering-card
                     template: big_icon_toggle_card
                     variables:
-                      - entity: light.lights_sgr
-                      - icon: mdi:account-plus
+                      - entity: switch.flex_corner_floor_lamp
+                      - icon: mdi:desk-lamp
               - type: custom:mushroom-chips-card
                 chips:
                   - type: template
-                    entity: climate.single_guest_room
+                    entity: switch.guest_bedroom_outlet_switch
                     tap_action:
                       action: toggle
-                    icon: |
-                      {% if is_state(entity, 'heat_cool') %}
-                        mdi:heat-pump
-                      {% else %}
-                        mdi:heat-pump-outline
-                      {% endif %}
+                    icon: mdi:power-socket-us
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: 
-                            {% if is_state('climate.single_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'cool') %} #b5e0f7 
-                            {% elif is_state('climate.single_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'heat') %} #fa6f66 
-                            {% elif is_state('climate.single_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'fan_only') %} #DEDEDE
-                                            {% elif is_state('climate.single_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'off') %} #FFEA00
-                            {% else %} #353535 
-                            {% endif %};
-                          --color: {% if is_state('climate.single_guest_room', 'heat_cool') %} var(--primary-text-color){% else %} #dbdbdb {% endif %};
-                          justify-content: center;
-                          height: 35px !important;
-                          width: 35px !important;
-                          border: 0 !important;
-                          box-shadow: none !important;
-                          border-radius: 22px !important;
-                        }    
-                  - type: template
-                    entity: light.lights_sgr
-                    tap_action:
-                      action: toggle
-                    icon: mdi:light-recessed
-                    card_mod:
-                      style: |
-                        ha-card {
-                          --chip-background: {% if is_state('light.lights_sgr', 'on') %} #D3C890 {% else %} #353535 {% endif %};
-                          --color: {% if is_state('light.lights_sgr', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('switch.guest_bedroom_outlet_switch', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('switch.guest_bedroom_outlet_switch', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -1459,21 +1269,20 @@ views:
                           border-radius: 22px !important;
                         }
                   - type: template
-                    entity: binary_sensor.doors_sgr
+                    entity: binary_sensor.flex_room_window_opening
                     tap_action:
-                      action: navigate
-                      navigation_path: /mobile-dashboard/single-guest
+                      action: more-info
                     icon: |
                       {% if is_state(entity, 'on') %}
-                        mdi:door-open
+                        mdi:window-open
                       {% else %}
-                        mdi:door-closed
+                        mdi:window-closed
                       {% endif %}
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('binary_sensor.doors_sgr', 'on') %} #bc000a {% else %} #353535 {% endif %};
-                          --color: {% if is_state('binary_sensor.doors_sgr', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('binary_sensor.flex_room_window_opening', 'on') %} #efa340 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('binary_sensor.flex_room_window_opening', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -1481,22 +1290,6 @@ views:
                           box-shadow: none !important;
                           border-radius: 22px !important;
                         }
-                        ha-card:after {
-                          content: "{{ '' if (expand(states.binary_sensor.doors_sgr) | selectattr('state', 'eq', 'on') | list | count) == 0 else expand(states.binary_sensor.doors_sgr) | selectattr('state', 'eq', 'on') | list | count }}";
-                          position: absolute;
-                          top: -10%;
-                          right: -10%;
-                          display:  {% if is_state('binary_sensor.doors_sgr', 'on') %} flex {% else %} none {% endif %};
-                          justify-content: center;
-                          align-items: center;
-                          width: 14px;
-                          height: 14px;
-                          font-size: 9px;
-                          font-weight: 700;
-                          border-radius: 50%;
-                          background: {% if is_state('binary_sensor.doors_sgr', 'on') %} #ffffff {% else %} var(--primary-text-color) {% endif %};
-                          color: #b02e25;
-                        }                      
                 card_mod:
                   style: |
                     .chip-container {
@@ -1505,30 +1298,10 @@ views:
                       --chip-spacing: 8px;
                       margin: 12px;
                     }
-                    .: |
-                    .container {
-                      align: end;
-                    }
             card_mod:
               style: |
                 ha-card {
-                  background:
-                  {% set temp = states('sensor.single_guest_room_temperature') | float %}
-                    {% if temp < 13 %}
-                      rgba(172, 156, 175, 0.8)
-                    {% elif temp < 16 %}          
-                      rgba(215, 196, 219, 0.8)
-                    {% elif temp < 19 %}
-                      rgba(163, 217, 245, 0.8)
-                    {% elif temp < 22 %}
-                      rgba(205, 227, 219, 0.8)
-                    {% elif temp < 24 %}
-                      rgba(255, 229, 153, 0.8)
-                    {% elif temp < 27 %}
-                      rgba(247, 190, 129, 0.8)
-                    {% else %}
-                      rgba(224, 102, 102, 0.8)
-                    {% endif %};        
+                  background: rgba(215, 196, 219, 0.8);
                   max-width: 100%;
                   min-width: 50%;
                   height: 186px;
@@ -1539,57 +1312,68 @@ views:
               - type: vertical-stack
                 cards:
                   - type: custom:decluttering-card
-                    template: room_summary_card
+                    template: room_status_summary_card
                     variables:
-                      - room_name: Multiple
-                      - temperature_sensor: sensor.multiple_guest_room_temperature
-                      - humidity_sensor: sensor.multiple_guest_room_humidity
-                      - navigation_path: /family-foyer/multiple-guest
+                      - room_name: Garage & Ext
+                      - primary_entity: binary_sensor.garage_door_opening
+                      - status_text: >-
+                          Door {{ 'Open' if is_state('binary_sensor.garage_door_opening', 'on') else 'Closed' }}
                   - type: custom:decluttering-card
                     template: big_icon_toggle_card
                     variables:
-                      - entity: light.lights_mgr
-                      - icon: mdi:account-group
+                      - entity: switch.driveway_lights
+                      - icon: mdi:garage-variant
               - type: custom:mushroom-chips-card
                 chips:
                   - type: template
-                    entity: climate.multiple_guest_room
+                    entity: light.up_floodlight
                     tap_action:
                       action: toggle
-                    icon: |
-                      {% if is_state(entity, 'heat_cool') %}
-                        mdi:heat-pump
-                      {% else %}
-                        mdi:heat-pump-outline
-                      {% endif %}
+                    icon: mdi:floodlight
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: 
-                            {% if is_state('climate.multiple_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'cool') %} #b5e0f7 
-                            {% elif is_state('climate.multiple_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'heat') %} #fa6f66 
-                            {% elif is_state('climate.multiple_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'fan_only') %} #DEDEDE
-                            {% elif is_state('climate.multiple_guest_room', 'heat_cool') and is_state('climate.heat_pump', 'off') %} #FFEA00
-                            {% else %} #353535 
-                            {% endif %};
-                          --color: {% if is_state('climate.multiple_guest_room', 'heat_cool') %} var(--primary-text-color){% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('light.up_floodlight', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('light.up_floodlight', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
                           border: 0 !important;
                           box-shadow: none !important;
                           border-radius: 22px !important;
-                        }    
+                        }
                   - type: template
-                    entity: light.lights_mgr
+                    entity: switch.lawn_showlight
                     tap_action:
                       action: toggle
-                    icon: mdi:light-recessed
+                    icon: mdi:outdoor-lamp
                     card_mod:
                       style: |
                         ha-card {
-                          --chip-background: {% if is_state('light.lights_mgr', 'on') %} #D3C890 {% else %} #353535 {% endif %};
-                          --color: {% if is_state('light.lights_mgr', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
+                          --chip-background: {% if is_state('switch.lawn_showlight', 'on') %} #D3C890 {% else %} #353535 {% endif %};
+                          --color: {% if is_state('switch.lawn_showlight', 'on') %} #5b5326 {% else %} #dbdbdb {% endif %};
+                          justify-content: center;
+                          height: 35px !important;
+                          width: 35px !important;
+                          border: 0 !important;
+                          box-shadow: none !important;
+                          border-radius: 22px !important;
+                        }
+                  - type: template
+                    entity: binary_sensor.garage_door_opening
+                    tap_action:
+                      action: more-info
+                    icon: |
+                      {% if is_state(entity, 'on') %}
+                        mdi:garage-open
+                      {% else %}
+                        mdi:garage
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          --chip-background: {% if is_state('binary_sensor.garage_door_opening', 'on') %} #bc000a {% else %} #353535 {% endif %};
+                          --color: {% if is_state('binary_sensor.garage_door_opening', 'on') %} #ffffff {% else %} #dbdbdb {% endif %};
                           justify-content: center;
                           height: 35px !important;
                           width: 35px !important;
@@ -1605,30 +1389,10 @@ views:
                       --chip-spacing: 8px;
                       margin: 12px;
                     }
-                    .: |
-                    .container {
-                      align: end;
-                    }
             card_mod:
               style: |
                 ha-card {
-                  background:
-                  {% set temp = states('sensor.multiple_guest_room_temperature') | float %}
-                    {% if temp < 13 %}
-                      rgba(172, 156, 175, 0.8)
-                    {% elif temp < 16 %}          
-                      rgba(215, 196, 219, 0.8)
-                    {% elif temp < 19 %}
-                      rgba(163, 217, 245, 0.8)
-                    {% elif temp < 22 %}
-                      rgba(205, 227, 219, 0.8)
-                    {% elif temp < 24 %}
-                      rgba(255, 229, 153, 0.8)
-                    {% elif temp < 27 %}
-                      rgba(247, 190, 129, 0.8)
-                    {% else %}
-                      rgba(224, 102, 102, 0.8)
-                    {% endif %};        
+                  background: rgba(163, 217, 245, 0.8);
                   max-width: 100%;
                   min-width: 50%;
                   height: 186px;
@@ -1769,7 +1533,7 @@ views:
                         --text-color: {{ 'var(--primary-background-color)' if is_state('switch.master_bedroom_dresser_light_switch', 'on') else 'none' }};
                         --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.master_bedroom_dresser_light_switch', 'on') else 'none' }};
                         --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.master_bedroom_dresser_light_switch', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
-                      }  
+                      }
                 content: Dresser Light
         view_layout:
           grid-area: left6
@@ -1820,32 +1584,32 @@ views:
             alignment: start
             chips:
               - type: template
-                entity: switch.light_switch_grg
-                icon: mdi:light-recessed
+                entity: light.up_floodlight
+                icon: mdi:floodlight
                 tap_action:
                   action: toggle
-                content: Garage Light
+                content: Floodlight
                 card_mod:
                   style:
                     .: |
                       ha-card {
-                        --text-color: {{ 'var(--primary-background-color)' if is_state('switch.light_switch_grg', 'on') else 'none' }};
-                        --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.light_switch_grg', 'on') else 'none' }};
-                        --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.light_switch_grg', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
-                      }   
+                        --text-color: {{ 'var(--primary-background-color)' if is_state('light.up_floodlight', 'on') else 'none' }};
+                        --color: {{ 'var(--md-sys-color-on-primary)' if is_state('light.up_floodlight', 'on') else 'none' }};
+                        --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('light.up_floodlight', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                      }
               - type: template
-                entity: switch.rear_light_switch_grg
+                entity: switch.lawn_showlight
                 icon: mdi:outdoor-lamp
                 tap_action:
                   action: toggle
-                content: Rear Garage Light
+                content: Lawn Light
                 card_mod:
                   style:
                     .: |
                       ha-card {
-                        --text-color: {{ 'var(--primary-background-color)' if is_state('switch.rear_light_switch_grg', 'on') else 'none' }};
-                        --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.rear_light_switch_grg', 'on') else 'none' }};
-                        --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.rear_light_switch_grg', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                        --text-color: {{ 'var(--primary-background-color)' if is_state('switch.lawn_showlight', 'on') else 'none' }};
+                        --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.lawn_showlight', 'on') else 'none' }};
+                        --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.lawn_showlight', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                       }
         view_layout:
           grid-area: middle4
@@ -1896,18 +1660,18 @@ views:
             alignment: start
             chips:
               - type: template
-                entity: switch.patio_main_switch_la
-                icon: mdi:light-recessed
+                entity: switch.christmas_lights
+                icon: mdi:string-lights
                 tap_action:
                   action: toggle
-                content: Main Patio Light
+                content: Christmas Lights
                 card_mod:
                   style:
                     .: |
                       ha-card {
-                        --text-color: {{ 'var(--primary-background-color)' if is_state('switch.patio_main_switch_la', 'on') else 'none' }};
-                        --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.patio_main_switch_la', 'on') else 'none' }};
-                        --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.patio_main_switch_la', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                        --text-color: {{ 'var(--primary-background-color)' if is_state('switch.christmas_lights', 'on') else 'none' }};
+                        --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.christmas_lights', 'on') else 'none' }};
+                        --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.christmas_lights', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                       }
         view_layout:
           grid-area: right3
@@ -1945,40 +1709,25 @@ views:
         cards:
           - type: custom:mushroom-template-card
             features_position: bottom
-            primary: Camera
+            primary: Cameras
             icon: mdi:cctv
-            color: var(--primary-text-color)
+            icon_color: var(--md-sys-color-primary)
             secondary: Navigate to Camera View
             tap_action:
               action: navigate
               navigation_path: /family-foyer/camera
-            card_mod:
-              style: |
-                ha-card {
-                  background: #555555;
-                }
           - states:
+              - arm_home
               - arm_away
               - arm_night
             type: alarm-panel
             entity: alarm_control_panel.alarmo
             theme: Material You
     badges:
-      - type: custom:mushroom-chips-card
-        chips:
-          - type: template
-            tap_action:
-              action: navigate
-              navigation_path: /family-foyer/overview
-            icon: mdi:arrow-left
-            card_mod:
-              style:
-                .: |
-                  ha-card {
-                    --color: {{ 'var(--md-sys-color-on-primary)'  }};
-                    --chip-background: {{ 'var(--md-sys-color-primary)' }};
-                    margin-top: 0.7em;
-                  }
+      - type: custom:decluttering-card
+        template: subview_nav_bar
+        variables:
+          - active_view: alarmo
     header:
       layout: responsive
       badges_position: top
@@ -2020,336 +1769,112 @@ views:
               - type: custom:decluttering-card
                 template: mushroom_title_card
                 variables:
-                  - title: Notifications
+                  - title: Home Status & Alerts
               - type: custom:mushroom-chips-card
                 chips:
-                  - type: conditional
-                    conditions:
-                      - condition: numeric_state
-                        entity: sensor.soil_sensor_corner_moisture
-                        below: 40
-                    chip:
-                      type: template
-                      entity: sensor.soil_sensor_corner_moisture
-                      icon: mdi:water-percent
-                      content: '{{ states(''sensor.soil_sensor_corner_moisture'') }}%'
-                      icon_color: >
-                        {% set moisture =
-                        states('sensor.soil_sensor_corner_moisture') | int(0) %}
-                        {% if moisture >= 40 %}
-                          green
-                        {% elif moisture >= 25 %}
-                          yellow
-                        {% else %}
-                          red
-                        {% endif %}
-                      tap_action:
-                        action: more-info
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: sensor.house_maintenance_chip_card
-                        state: 'true'
-                    chip:
-                      type: template
-                      entity: sensor.house_maintenance_chip_card
-                      icon: |
-                        {% if is_state('input_boolean.rubbish', 'on') %}
-                          mdi:trash-can
-                        {% elif is_state('input_boolean.recycle', 'on') %}
-                          mdi:recycle
-                        {% else %} {% endif %}
-                      icon_color: |
-                        {% if is_state('input_boolean.rubbish', 'on') %}
-                          #C41E3A
-                        {% elif is_state('input_boolean.recycle', 'on') %}
-                          #50C878
-                        {% else %} {% endif %}
-                      content: |
-                        {% if is_state('input_boolean.rubbish', 'on') %}
-                          Rubbish Day
-                        {% elif is_state('input_boolean.recycle', 'on') %}
-                          Recycle Day
-                        {% else %} {% endif %}      
-                      tap_action:
-                        action: more-info
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: binary_sensor.door_sensor_grg_contact
-                        state: 'on'
-                    chip:
-                      type: template
-                      entity: binary_sensor.door_sensor_grg_contact
-                      icon: mdi:garage-variant
-                      icon_color: red
-                      content: >-
-                        {{ 'Garage Opened' if
-                        states('binary_sensor.door_sensor_grg_contact') == 'on'
-                        else '' }}
-                      tap_action:
-                        action: navigate
-                        navigation_path: /family-foyer/camera
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: binary_sensor.all_doors
-                        state: 'on'
-                    chip:
-                      type: template
-                      entity: binary_sensor.all_doors
-                      content: |
-                        {{ expand('binary_sensor.all_doors')
-                            | rejectattr('entity_id', 'eq', 'binary_sensor.door_sensor_mbr_contact')
-                            | selectattr('state', 'eq', 'on') 
-                            | map(attribute='name') 
-                            | join(', ') }}
-                      icon: |
-                        {% set open_doors = expand('binary_sensor.all_doors')
-                            | rejectattr('entity_id', 'eq', 'binary_sensor.door_sensor_mbr_contact')
-                            | selectattr('state', 'eq', 'on')
-                            | list | count %}
-                        {{ 'mdi:door-open' if open_doors > 0 else '' }}
-                      icon_color: red
-                      tap_action:
-                        action: more-info
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: sensor.laundry_machine_state
-                        state: Delay Run
-                    chip:
-                      type: entity
-                      entity: sensor.laundry_delay_time_remaining
-                      icon_color: blue
-                      tap_action:
-                        action: more-info
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: sensor.laundry_machine_state
-                        state: Run
-                    chip:
-                      type: entity
-                      entity: sensor.laundry_time_remaining
-                      icon: mdi:washing-machine
-                      icon_color: blue
-                      tap_action:
-                        action: more-info
-                  - type: conditional
-                    conditions:
-                      - condition: numeric_state
-                        entity: sensor.dryer_switch_lr_power
-                        above: 10
-                    chip:
-                      type: template
-                      entity: sensor.dryer_switch_lr_power
-                      tap_action:
-                        action: more-info
-                      icon: mdi:tumble-dryer
-                      icon_color: '#880808'
-                      content: Dryer Running
-                  - type: conditional
-                    conditions:
-                      - condition: or
-                        conditions:
-                          - condition: state
-                            entity: media_player.all_speakers
-                            state: playing
-                          - condition: state
-                            entity: media_player.all_speakers
-                            state: 'on'
-                    chip:
-                      type: template
-                      entity: media_player.all_speakers
-                      content: |
-                        {{ expand(states.media_player.all_speakers)
-                            | selectattr('state', 'eq', 'playing')
-                            | list | count }}
-                      icon: mdi:music
-                      icon_color: var(--primary-text-color)
-                      tap_action:
-                        action: more-info
-              - type: conditional
-                conditions:
-                  - condition: or
-                    conditions:
-                      - condition: state
-                        entity: input_boolean.rubbish
-                        state: 'on'
-                      - condition: state
-                        entity: input_boolean.recycle
-                        state: 'on'
-                card:
-                  type: conditional
-                  conditions:
-                    - condition: or
-                      conditions:
-                        - condition: state
-                          entity: input_boolean.rubbish
-                          state: 'on'
-                        - condition: state
-                          entity: input_boolean.recycle
-                          state: 'on'
-                  card:
-                    type: vertical-stack
-                    cards:
-                      - type: custom:webrtc-camera
-                        streams:
-                          - entity: camera.right_driveway_camera_fluent
-                            mode: webrtc
-                            media: video,audio,microphone
-                            muted: true
-                      - type: custom:mushroom-chips-card
-                        alignment: start
-                        chips:
-                          - type: template
-                            entity: switch.light_switch_drw
-                            icon: mdi:light-recessed
-                            tap_action:
-                              action: toggle
-                            content: Driveway Light
-                            card_mod:
-                              style:
-                                .: |
-                                  ha-card {
-                                    --text-color: {{ 'var(--primary-background-color)' if is_state('switch.light_switch_drw', 'on') else 'none' }};
-                                    --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.light_switch_drw', 'on') else 'none' }};
-                                    --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.light_switch_drw', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
-                                  }
-                          - type: template
-                            entity: switch.porch_light_drw
-                            icon: mdi:light-recessed
-                            tap_action:
-                              action: toggle
-                            content: Porch Light
-                            card_mod:
-                              style:
-                                .: |
-                                  ha-card {
-                                    --text-color: {{ 'var(--primary-background-color)' if is_state('switch.porch_light_drw', 'on') else 'none' }};
-                                    --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.porch_light_drw', 'on') else 'none' }};
-                                    --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.porch_light_drw', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
-                                  }
-              - type: grid
-                columns: 3
-                square: false
-                cards:
-                  - type: conditional
-                    conditions:
-                      - condition: or
-                        conditions:
-                          - condition: state
-                            entity: binary_sensor.show_wash_cuddly_timer
-                            state: 'on'
-                          - condition: state
-                            entity: timer.wash_cuddly
-                            state: idle
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.wash_cuddly
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: '#f385bc'
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: timer.wash_duvet
-                        state: idle
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.wash_duvet
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: '#f3c843'
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: timer.heated_towel_rails
-                        state: active
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.heated_towel_rails
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: orange
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: timer.exhaust_fans
-                        state: active
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.exhaust_fans
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: '#b5e0f7'
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: timer.rice_cooker
-                        state: active
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.rice_cooker
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: '#D70040'
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: timer.blender
-                        state: active
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.blender
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: '#A020F0'
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: timer.sprinkler
-                        state: active
-                    card:
-                      type: custom:timer-bar-card
-                      entity: timer.sprinkler
-                      invert: true
-                      bar_direction: rtl
-                      bar_width: 60%
-                      mushroom:
-                        layout: vertical
-                        color: '#4CBB17'
+                  - type: template
+                    entity: binary_sensor.front_door_opening
+                    icon: "{{ 'mdi:door-open' if is_state(entity, 'on') else 'mdi:door-closed' }}"
+                    icon_color: "{{ 'red' if is_state(entity, 'on') else 'green' }}"
+                    content: "Front: {{ 'Open' if is_state(entity, 'on') else 'Closed' }}"
+                    tap_action:
+                      action: more-info
+                  - type: template
+                    entity: binary_sensor.back_door_opening
+                    icon: "{{ 'mdi:door-sliding-open' if is_state(entity, 'on') else 'mdi:door-sliding' }}"
+                    icon_color: "{{ 'red' if is_state(entity, 'on') else 'green' }}"
+                    content: "Back: {{ 'Open' if is_state(entity, 'on') else 'Closed' }}"
+                    tap_action:
+                      action: more-info
+                  - type: template
+                    entity: binary_sensor.garage_door_opening
+                    icon: "{{ 'mdi:garage-open' if is_state(entity, 'on') else 'mdi:garage' }}"
+                    icon_color: "{{ 'red' if is_state(entity, 'on') else 'green' }}"
+                    content: "Garage: {{ 'Open' if is_state(entity, 'on') else 'Closed' }}"
+                    tap_action:
+                      action: more-info
+                  - type: template
+                    entity: binary_sensor.basement_door_opening
+                    icon: "{{ 'mdi:door-open' if is_state(entity, 'on') else 'mdi:door-closed' }}"
+                    icon_color: "{{ 'red' if is_state(entity, 'on') else 'green' }}"
+                    content: "Basement: {{ 'Open' if is_state(entity, 'on') else 'Closed' }}"
+                    tap_action:
+                      action: more-info
+                  - type: template
+                    icon: >-
+                      {% set open_w = [
+                        'binary_sensor.basement_window_opening',
+                        'binary_sensor.flex_room_window_opening',
+                        'binary_sensor.guest_bedroom_window_1_opening',
+                        'binary_sensor.guest_bedroom_window_2_opening',
+                        'binary_sensor.living_room_window_1_opening',
+                        'binary_sensor.living_room_window_2_opening',
+                        'binary_sensor.living_room_window_3_opening'
+                      ] | select('is_state', 'on') | list | count %}
+                      {{ 'mdi:window-open' if open_w > 0 else 'mdi:window-closed' }}
+                    icon_color: >-
+                      {% set open_w = [
+                        'binary_sensor.basement_window_opening',
+                        'binary_sensor.flex_room_window_opening',
+                        'binary_sensor.guest_bedroom_window_1_opening',
+                        'binary_sensor.guest_bedroom_window_2_opening',
+                        'binary_sensor.living_room_window_1_opening',
+                        'binary_sensor.living_room_window_2_opening',
+                        'binary_sensor.living_room_window_3_opening'
+                      ] | select('is_state', 'on') | list | count %}
+                      {{ 'orange' if open_w > 0 else 'green' }}
+                    content: >-
+                      {% set open_w = [
+                        'binary_sensor.basement_window_opening',
+                        'binary_sensor.flex_room_window_opening',
+                        'binary_sensor.guest_bedroom_window_1_opening',
+                        'binary_sensor.guest_bedroom_window_2_opening',
+                        'binary_sensor.living_room_window_1_opening',
+                        'binary_sensor.living_room_window_2_opening',
+                        'binary_sensor.living_room_window_3_opening'
+                      ] | select('is_state', 'on') | list | count %}
+                      {{ open_w ~ ' Window(s) Open' if open_w > 0 else 'All Windows Closed' }}
+                    tap_action:
+                      action: none
+                  - type: template
+                    icon: >-
+                      {% set leaks = [
+                        'binary_sensor.boiler_leak_sensor_moisture',
+                        'binary_sensor.guest_bathroom_leak_sensor_moisture',
+                        'binary_sensor.kitchen_sink_leak_sensor_moisture',
+                        'binary_sensor.master_bathroom_leak_sensor_moisture',
+                        'binary_sensor.upstairs_bathroom_leak_sensor_moisture'
+                      ] | select('is_state', 'on') | list | count %}
+                      {{ 'mdi:water-alert' if leaks > 0 else 'mdi:water-check' }}
+                    icon_color: >-
+                      {% set leaks = [
+                        'binary_sensor.boiler_leak_sensor_moisture',
+                        'binary_sensor.guest_bathroom_leak_sensor_moisture',
+                        'binary_sensor.kitchen_sink_leak_sensor_moisture',
+                        'binary_sensor.master_bathroom_leak_sensor_moisture',
+                        'binary_sensor.upstairs_bathroom_leak_sensor_moisture'
+                      ] | select('is_state', 'on') | list | count %}
+                      {{ 'red' if leaks > 0 else 'green' }}
+                    content: >-
+                      {% set ns = namespace(leaks=[]) %}
+                      {% for name, ent in [
+                        ('Boiler', 'binary_sensor.boiler_leak_sensor_moisture'),
+                        ('Guest Bath', 'binary_sensor.guest_bathroom_leak_sensor_moisture'),
+                        ('Kitchen Sink', 'binary_sensor.kitchen_sink_leak_sensor_moisture'),
+                        ('Master Bath', 'binary_sensor.master_bathroom_leak_sensor_moisture'),
+                        ('Upstairs Bath', 'binary_sensor.upstairs_bathroom_leak_sensor_moisture')
+                      ] %}
+                        {% if is_state(ent, 'on') %}{% set ns.leaks = ns.leaks + [name] %}{% endif %}
+                      {% endfor %}
+                      {{ 'LEAK: ' ~ (ns.leaks | join(', ')) if ns.leaks | count > 0 else 'Leak Sensors Dry' }}
+                    tap_action:
+                      action: none
           - type: vertical-stack
             cards:
-              - type: conditional
-                conditions:
-                  - condition: state
-                    entity: light.all_lights
-                    state: 'on'
-                card:
-                  type: custom:decluttering-card
-                  template: mushroom_title_card
-                  variables:
-                    - title: Lights
+              - type: custom:decluttering-card
+                template: mushroom_title_card
+                variables:
+                  - title: Active Lights & Fans
               - type: custom:auto-entities
                 card:
                   square: false
@@ -2358,133 +1883,67 @@ views:
                 card_param: cards
                 filter:
                   include:
-                    - group: light.all_lights
-                      entity_id: light.lights_*
-                      state: 'on'
-                      options:
-                        type: vertical-stack
-                        cards:
-                          - type: custom:button-card
-                            entity: this.entity_id
-                            template: light_on_button
-                          - type: custom:decluttering-card
-                            template: light-on-percentage-button
-                            variables:
-                              - entity: this.entity_id
-                    - group: light.all_lights
-                      entity_id: '*led*'
-                      state: 'on'
-                      options:
-                        type: vertical-stack
-                        cards:
-                          - type: custom:button-card
-                            entity: this.entity_id
-                            template: light_on_button
-                          - type: custom:decluttering-card
-                            template: light-on-percentage-button
-                            variables:
-                              - entity: this.entity_id
-                  exclude: []
-                show_empty: false
-                sort:
-                  method: entity_id
-          - type: vertical-stack
-            cards:
-              - type: conditional
-                conditions:
-                  - condition: state
-                    entity: switch.all_light_switches
-                    state: 'on'
-                card:
-                  type: custom:decluttering-card
-                  template: mushroom_title_card
-                  variables:
-                    - title: Light Switches
-              - type: custom:auto-entities
-                card:
-                  square: false
-                  type: grid
-                  columns: 2
-                card_param: cards
-                filter:
-                  include:
-                    - group: switch.all_light_switches
-                      entity_id: '*switch*'
+                    - domain: light
                       state: 'on'
                       options:
                         type: custom:button-card
                         entity: this.entity_id
-                        icon: mdi:light-recessed
                         template: standard_button
-                  exclude: []
+                    - domain: fan
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        template: standard_button
+                    - entity_id: switch.driveway_lights
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        icon: mdi:outdoor-lamp
+                        template: standard_button
+                    - entity_id: switch.porch_lights
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        icon: mdi:string-lights
+                        template: standard_button
+                    - entity_id: switch.christmas_lights
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        icon: mdi:string-lights
+                        template: standard_button
+                    - entity_id: switch.lawn_showlight
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        icon: mdi:outdoor-lamp
+                        template: standard_button
+                    - entity_id: switch.flex_corner_floor_lamp
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        icon: mdi:lamp
+                        template: standard_button
+                    - entity_id: switch.master_bedroom_dresser_light_switch
+                      state: 'on'
+                      options:
+                        type: custom:button-card
+                        entity: this.entity_id
+                        icon: mdi:lamp
+                        template: standard_button
+                  exclude:
+                    - entity_id: light.living_room_siren_basic
                 show_empty: false
                 sort:
-                  method: entity_id
+                  method: friendly_name
       - type: grid
         cards:
-          - type: conditional
-            conditions:
-              - condition: or
-                conditions:
-                  - condition: state
-                    entity: sensor.home_metservice_weather_warnings
-                    state: unavailable
-                  - condition: state
-                    entity: sensor.home_metservice_weather_warnings
-                    state: unknown
-            card:
-              type: vertical-stack
-              cards:
-                - type: custom:decluttering-card
-                  template: mushroom_title_subtitle_card
-                  variables:
-                    - title: Description
-                    - subtitle: >-
-                        {% set aqi =
-                        states('sensor.morrinsville_college_new_zealand_air_quality_index')
-                        %}{% set dominant_pollutant =
-                        states('sensor.morrinsville_college_new_zealand_dominant_pollutant')
-                        %}{% if aqi not in ['unknown','unavailable','none','']
-                        %}{% set aqi = aqi | int %}{% set aqi_level = ('Good' if
-                        aqi <= 50 else 'Moderate' if aqi <= 100 else 'Unhealthy
-                        for sensitive groups' if aqi <= 150 else 'Unhealthy' if
-                        aqi <= 200 else 'Very Unhealthy' if aqi <= 300 else
-                        'Hazardous') %}🌿 Air quality: {{ aqi_level }} (AQI: {{
-                        aqi }}) 😶‍🌫️ Pollutant: {{ dominant_pollutant }}{%
-                        else %}🌿 Air quality data is currently unavailable.{%
-                        endif %}
-                - type: markdown
-                  content: >
-                    {{ states('sensor.home_weather_description') }} {{
-                    states('sensor.home_pollen_type') }}
-          - type: conditional
-            conditions:
-              - condition: and
-                conditions:
-                  - condition: state
-                    entity: sensor.home_metservice_weather_warnings
-                    state_not: unavailable
-                  - condition: state
-                    entity: sensor.home_metservice_weather_warnings
-                    state_not: unknown
-            card:
-              type: vertical-stack
-              cards:
-                - type: custom:mushroom-title-card
-                  title: Weather Warning
-                  card_mod:
-                    style: |
-                      ha-card {
-                        --title-font-size: 20px !important;
-                      }
-                - type: markdown
-                  content: |2-
-
-                            {{ state_attr('sensor.home_metservice_weather_warnings', 'warnings') | default('No warnings') }}
-
-                      _Issued: {{
-                          states.sensor.home_metservice_weather_warnings.last_changed.strftime('%I:%M%p
-                          %A, %d %b') }}_
           - type: vertical-stack
             cards:
               - type: custom:decluttering-card
@@ -2526,13 +1985,13 @@ views:
                 variables:
                   - title: Radar
                   - subtitle: >-
-                      {% set weather = states.weather.klou.attributes %}{% set
-                      temp = weather.temperature %}{% set temp_unit =
-                      weather.temperature_unit %}{% set humidity =
-                      weather.humidity %}{% set wind_speed = weather.wind_speed
-                      %}{% set wind_unit = weather.wind_speed_unit %}🌡️ {{ temp
-                      }}{{ temp_unit }} 💧 Humidity: {{ humidity }}% 💨 Wind: {{
-                      wind_speed }} {{ wind_unit }}
+                      {% set weather = states.weather.klou.attributes %}
+                      {% set temp = weather.temperature %}
+                      {% set temp_unit = weather.temperature_unit %}
+                      {% set humidity = weather.humidity %}
+                      {% set wind_speed = weather.wind_speed %}
+                      {% set wind_unit = weather.wind_speed_unit %}
+                      🌡️ {{ temp }}{{ temp_unit }} 💧 Humidity: {{ humidity }}% 💨 Wind: {{ wind_speed }} {{ wind_unit }}
               - type: custom:mod-card
                 card:
                   type: iframe
@@ -2550,21 +2009,10 @@ views:
                   }
     cards: []
     badges:
-      - type: custom:mushroom-chips-card
-        chips:
-          - type: template
-            tap_action:
-              action: navigate
-              navigation_path: /family-foyer/overview
-            icon: mdi:arrow-left
-            card_mod:
-              style:
-                .: |
-                  ha-card {
-                    --color: {{ 'var(--md-sys-color-on-primary)'  }};
-                    --chip-background: {{ 'var(--md-sys-color-primary)' }};
-                    margin-top: 0.7em;
-                  }
+      - type: custom:decluttering-card
+        template: subview_nav_bar
+        variables:
+          - active_view: notifications
     header:
       layout: responsive
       badges_position: top
@@ -2611,18 +2059,18 @@ views:
                   - type: custom:mushroom-chips-card
                     chips:
                       - type: template
-                        entity: automation.right_driveway_camera_vehicle_notification
+                        entity: switch.driveway_detections_vehicle
                         icon: >
                           {{ 'mdi:car' if
-                          is_state('automation.right_driveway_camera_vehicle_notification',
+                          is_state('switch.driveway_detections_vehicle',
                           'on') else 'mdi:car-off' }}
                         tap_action:
                           action: toggle
                       - type: template
-                        entity: automation.right_driveway_camera_person_notification
+                        entity: switch.driveway_detections_person
                         icon: >
                           {{ 'mdi:motion-sensor' if
-                          is_state('automation.right_driveway_camera_person_notification',
+                          is_state('switch.driveway_detections_person',
                           'on') else 'mdi:motion-sensor-off' }}
                         tap_action:
                           action: toggle
@@ -2630,12 +2078,13 @@ views:
                     card_mod:
                       style: |
                         ha-card {
-                          margin-top: 1.6em
+                          margin-top: 1.6em;
                         }
               - type: vertical-stack
                 cards:
-                  - type: custom:advanced-camera-card
-                    cameras:
+                  - type: custom:decluttering-card
+                    template: camera_subview_card
+                    variables:
                       - camera_entity: camera.driveway_medium_resolution_channel
                   - type: custom:mushroom-chips-card
                     alignment: start
@@ -2650,9 +2099,9 @@ views:
                           style:
                             .: |
                               ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.light_switch_drw', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.light_switch_drw', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.light_switch_drw', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.driveway_lights', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.driveway_lights', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.driveway_lights', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                               }
                       - type: template
                         entity: switch.porch_lights
@@ -2664,9 +2113,9 @@ views:
                           style:
                             .: |
                               ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.porch_light_drw', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.porch_light_drw', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.porch_light_drw', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.porch_lights', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.porch_lights', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.porch_lights', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                               }
               - type: custom:button-card
                 show_name: false
@@ -2687,10 +2136,10 @@ views:
                   - type: custom:mushroom-chips-card
                     chips:
                       - type: template
-                        entity: binary_sensor.backyard_motion
+                        entity: switch.backyard_detections_motion
                         icon: >
                           {{ 'mdi:motion-sensor' if
-                          is_state('binary_sensor.backyard_motion', 'on') else
+                          is_state('switch.backyard_detections_motion', 'on') else
                           'mdi:motion-sensor-off' }}
                         tap_action:
                           action: toggle
@@ -2698,29 +2147,30 @@ views:
                     card_mod:
                       style: |
                         ha-card {
-                          margin-top: 1.6em
+                          margin-top: 1.6em;
                         }
               - type: vertical-stack
                 cards:
-                  - type: custom:advanced-camera-card
-                    cameras:
+                  - type: custom:decluttering-card
+                    template: camera_subview_card
+                    variables:
                       - camera_entity: camera.backyard_medium_resolution_channel
                   - type: custom:mushroom-chips-card
                     alignment: start
                     chips:
                       - type: template
-                        entity: switch.patio_main_switch_la
-                        icon: mdi:light-recessed
+                        entity: switch.christmas_lights
+                        icon: mdi:string-lights
                         tap_action:
                           action: toggle
-                        content: Main Patio Light
+                        content: Christmas Lights
                         card_mod:
                           style:
                             .: |
                               ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.patio_main_switch_la', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.patio_main_switch_la', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.patio_main_switch_la', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.christmas_lights', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.christmas_lights', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.christmas_lights', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                               }
       - type: grid
         cards:
@@ -2734,74 +2184,40 @@ views:
                       - title: Front Door
               - type: vertical-stack
                 cards:
-                  - type: custom:advanced-camera-card
-                    cameras:
+                  - type: custom:decluttering-card
+                    template: camera_subview_card
+                    variables:
                       - camera_entity: camera.front_door_high_resolution_channel
-                        live_provider: webrtc-card
-                    live:
-                      controls:
-                        builtin: false
-                    menu:
-                      style: hover
-                      position: bottom
-                      buttons:
-                        mute:
-                          enabled: true
-                        frigate:
-                          enabled: false
-                        cameras:
-                          enabled: false
-                        live:
-                          enabled: false
-                        clips:
-                          enabled: false
-                        snapshots:
-                          enabled: false
-                        download:
-                          enabled: false
-                        fullscreen:
-                          enabled: true
-                        timeline:
-                          enabled: false
-                        media_player:
-                          enabled: false
-                        microphone:
-                          enabled: false
-                        screenshot:
-                          enabled: false
-                    dimensions:
-                      aspect_ratio_mode: static
-                      height: '300'
                   - type: custom:mushroom-chips-card
                     alignment: start
                     chips:
                       - type: template
-                        entity: switch.patio_main_switch_la
-                        icon: mdi:light-recessed
-                        tap_action:
-                          action: toggle
-                        card_mod:
-                          style:
-                            .: |
-                              ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.patio_main_switch_la', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.patio_main_switch_la', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.patio_main_switch_la', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
-                              }  
-                        content: Main Patio Light
-                      - type: template
-                        entity: switch.patio_side_switch_la
+                        entity: switch.porch_lights
                         icon: mdi:outdoor-lamp
                         tap_action:
                           action: toggle
-                        content: Side Patio Light
+                        content: Porch Light
                         card_mod:
                           style:
                             .: |
                               ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.patio_side_switch_la', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.patio_side_switch_la', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.patio_side_switch_la', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.porch_lights', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.porch_lights', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.porch_lights', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                              }
+                      - type: template
+                        entity: switch.lawn_showlight
+                        icon: mdi:spotlight-beam
+                        tap_action:
+                          action: toggle
+                        content: Lawn Light
+                        card_mod:
+                          style:
+                            .: |
+                              ha-card {
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.lawn_showlight', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.lawn_showlight', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.lawn_showlight', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                               }
               - type: custom:button-card
                 show_name: false
@@ -2822,10 +2238,10 @@ views:
                   - type: custom:mushroom-chips-card
                     chips:
                       - type: template
-                        entity: automation.garage_camera_person_notification
+                        entity: switch.garage_detections_motion
                         icon: >
                           {{ 'mdi:motion-sensor' if
-                          is_state('automation.garage_camera_person_notification',
+                          is_state('switch.garage_detections_motion',
                           'on') else 'mdi:motion-sensor-off' }}
                         tap_action:
                           action: toggle
@@ -2833,78 +2249,44 @@ views:
                     card_mod:
                       style: |
                         ha-card {
-                          margin-top: 1.6em
+                          margin-top: 1.6em;
                         }
               - type: vertical-stack
                 cards:
-                  - type: custom:advanced-camera-card
-                    cameras:
+                  - type: custom:decluttering-card
+                    template: camera_subview_card
+                    variables:
                       - camera_entity: camera.garage_medium_resolution_channel
-                        live_provider: webrtc-card
-                    live:
-                      controls:
-                        builtin: false
-                    menu:
-                      style: hover
-                      position: bottom
-                      buttons:
-                        mute:
-                          enabled: true
-                        frigate:
-                          enabled: false
-                        cameras:
-                          enabled: false
-                        live:
-                          enabled: false
-                        clips:
-                          enabled: false
-                        snapshots:
-                          enabled: false
-                        download:
-                          enabled: false
-                        fullscreen:
-                          enabled: true
-                        timeline:
-                          enabled: false
-                        media_player:
-                          enabled: false
-                        microphone:
-                          enabled: false
-                        screenshot:
-                          enabled: false
-                    dimensions:
-                      aspect_ratio_mode: static
-                      height: '300'
                   - type: custom:mushroom-chips-card
                     alignment: start
                     chips:
                       - type: template
-                        entity: switch.light_switch_grg
-                        icon: mdi:garage-variant
+                        entity: light.up_floodlight
+                        icon: mdi:floodlight
                         tap_action:
                           action: toggle
-                        content: Garage Light
+                        content: Floodlight
                         card_mod:
                           style:
                             .: |
                               ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.light_switch_grg', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.light_switch_grg', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.light_switch_grg', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('light.up_floodlight', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('light.up_floodlight', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('light.up_floodlight', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                               }
                       - type: template
-                        entity: switch.rear_light_switch_grg
+                        entity: switch.driveway_lights
                         icon: mdi:outdoor-lamp
                         tap_action:
                           action: toggle
-                        content: Rear Garage Light
+                        content: Driveway Light
                         card_mod:
                           style:
                             .: |
                               ha-card {
-                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.rear_light_switch_grg', 'on') else 'none' }};
-                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.rear_light_switch_grg', 'on') else 'none' }};
-                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.rear_light_switch_grg', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
+                                --text-color: {{ 'var(--primary-background-color)' if is_state('switch.driveway_lights', 'on') else 'none' }};
+                                --color: {{ 'var(--md-sys-color-on-primary)' if is_state('switch.driveway_lights', 'on') else 'none' }};
+                                --chip-background: {{ 'var(--md-sys-color-primary)' if is_state('switch.driveway_lights', 'on') else 'color-mix(in srgb, var(--md-sys-color-surface-variant) 40%, transparent)' }};
                               }
       - type: grid
         cards:
@@ -2914,44 +2296,10 @@ views:
                 template: mushroom_title_card
                 variables:
                   - title: BabyCam
-              - type: custom:advanced-camera-card
-                cameras:
+              - type: custom:decluttering-card
+                template: camera_subview_card
+                variables:
                   - camera_entity: camera.baby_cam_medium_resolution_channel
-                    live_provider: webrtc-card
-                live:
-                  controls:
-                    builtin: false
-                menu:
-                  style: hover
-                  position: bottom
-                  buttons:
-                    mute:
-                      enabled: true
-                    frigate:
-                      enabled: false
-                    cameras:
-                      enabled: false
-                    live:
-                      enabled: false
-                    clips:
-                      enabled: false
-                    snapshots:
-                      enabled: false
-                    download:
-                      enabled: false
-                    fullscreen:
-                      enabled: true
-                    timeline:
-                      enabled: false
-                    media_player:
-                      enabled: false
-                    microphone:
-                      enabled: false
-                    screenshot:
-                      enabled: false
-                dimensions:
-                  aspect_ratio_mode: static
-                  height: '300'
               - type: custom:mushroom-chips-card
                 alignment: start
                 chips:
@@ -2977,44 +2325,10 @@ views:
                 template: mushroom_title_card
                 variables:
                   - title: Deck
-              - type: custom:advanced-camera-card
-                cameras:
+              - type: custom:decluttering-card
+                template: camera_subview_card
+                variables:
                   - camera_entity: camera.deck_medium_resolution_channel
-                    live_provider: webrtc-card
-                live:
-                  controls:
-                    builtin: false
-                menu:
-                  style: hover
-                  position: bottom
-                  buttons:
-                    mute:
-                      enabled: true
-                    frigate:
-                      enabled: false
-                    cameras:
-                      enabled: false
-                    live:
-                      enabled: false
-                    clips:
-                      enabled: false
-                    snapshots:
-                      enabled: false
-                    download:
-                      enabled: false
-                    fullscreen:
-                      enabled: true
-                    timeline:
-                      enabled: false
-                    media_player:
-                      enabled: false
-                    microphone:
-                      enabled: false
-                    screenshot:
-                      enabled: false
-                dimensions:
-                  aspect_ratio_mode: static
-                  height: '300'
       - type: grid
         cards:
           - type: vertical-stack
@@ -3023,44 +2337,10 @@ views:
                 template: mushroom_title_card
                 variables:
                   - title: Basement Door
-              - type: custom:advanced-camera-card
-                cameras:
+              - type: custom:decluttering-card
+                template: camera_subview_card
+                variables:
                   - camera_entity: camera.basement_door_medium_resolution_channel
-                    live_provider: webrtc-card
-                live:
-                  controls:
-                    builtin: false
-                menu:
-                  style: hover
-                  position: bottom
-                  buttons:
-                    mute:
-                      enabled: true
-                    frigate:
-                      enabled: false
-                    cameras:
-                      enabled: false
-                    live:
-                      enabled: false
-                    clips:
-                      enabled: false
-                    snapshots:
-                      enabled: false
-                    download:
-                      enabled: false
-                    fullscreen:
-                      enabled: true
-                    timeline:
-                      enabled: false
-                    media_player:
-                      enabled: false
-                    microphone:
-                      enabled: false
-                    screenshot:
-                      enabled: false
-                dimensions:
-                  aspect_ratio_mode: static
-                  height: '300'
       - type: grid
         cards:
           - type: vertical-stack
@@ -3069,44 +2349,10 @@ views:
                 template: mushroom_title_card
                 variables:
                   - title: Basement Wide
-              - type: custom:advanced-camera-card
-                cameras:
+              - type: custom:decluttering-card
+                template: camera_subview_card
+                variables:
                   - camera_entity: camera.basement_wide_medium_resolution_channel
-                    live_provider: webrtc-card
-                live:
-                  controls:
-                    builtin: false
-                menu:
-                  style: hover
-                  position: bottom
-                  buttons:
-                    mute:
-                      enabled: true
-                    frigate:
-                      enabled: false
-                    cameras:
-                      enabled: false
-                    live:
-                      enabled: false
-                    clips:
-                      enabled: false
-                    snapshots:
-                      enabled: false
-                    download:
-                      enabled: false
-                    fullscreen:
-                      enabled: true
-                    timeline:
-                      enabled: false
-                    media_player:
-                      enabled: false
-                    microphone:
-                      enabled: false
-                    screenshot:
-                      enabled: false
-                dimensions:
-                  aspect_ratio_mode: static
-                  height: '300'
       - type: grid
         cards:
           - type: vertical-stack
@@ -3115,60 +2361,15 @@ views:
                 template: mushroom_title_card
                 variables:
                   - title: Loft
-              - type: custom:advanced-camera-card
-                cameras:
+              - type: custom:decluttering-card
+                template: camera_subview_card
+                variables:
                   - camera_entity: camera.g3_flex_medium_resolution_channel
-                    live_provider: webrtc-card
-                live:
-                  controls:
-                    builtin: false
-                menu:
-                  style: hover
-                  position: bottom
-                  buttons:
-                    mute:
-                      enabled: true
-                    frigate:
-                      enabled: false
-                    cameras:
-                      enabled: false
-                    live:
-                      enabled: false
-                    clips:
-                      enabled: false
-                    snapshots:
-                      enabled: false
-                    download:
-                      enabled: false
-                    fullscreen:
-                      enabled: true
-                    timeline:
-                      enabled: false
-                    media_player:
-                      enabled: false
-                    microphone:
-                      enabled: false
-                    screenshot:
-                      enabled: false
-                dimensions:
-                  aspect_ratio_mode: static
-                  height: '300'
     badges:
-      - type: custom:mushroom-chips-card
-        chips:
-          - type: template
-            tap_action:
-              action: navigate
-              navigation_path: /family-foyer/overview
-            icon: mdi:arrow-left
-            card_mod:
-              style:
-                .: |
-                  ha-card {
-                    --color: {{ 'var(--md-sys-color-on-primary)'  }};
-                    --chip-background: {{ 'var(--md-sys-color-primary)' }};
-                    margin-top: 0.7em;
-                  }
+      - type: custom:decluttering-card
+        template: subview_nav_bar
+        variables:
+          - active_view: camera
     header:
       layout: responsive
       badges_position: top
